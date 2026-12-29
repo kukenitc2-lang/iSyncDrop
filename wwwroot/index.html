@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>iSyncDrop · by HYDB</title>
+<link rel="stylesheet" href="styles.css?v=2.1">
+<script defer src="vendor/lucide.min.js?v=2.1"></script>
+<script defer src="app.js?v=2.1"></script>
+<script defer src="library.js?v=2.1"></script>
+</head>
+<body>
+<header>
+<div class="brand"><svg width="34" height="34" viewBox="0 0 36 36" fill="none"><rect width="36" height="36" rx="11" fill="#467aff"/><path d="M8 16 16 8l8 8M12 20l8 8 8-8" stroke="white" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/></svg>iSyncDrop</div>
+<span class="author">by HYDB</span><span id="status">Đã dừng</span>
+<div class="spacer"></div>
+<button id="url" title="Sao chép URL"><i data-lucide="network"></i><span>…</span><i data-lucide="copy"></i></button>
+<button id="start" class="primary">Start</button>
+<button id="quick"><i data-lucide="qr-code"></i><span>Kết nối nhanh</span></button>
+<button id="settings" title="Cài đặt"><i data-lucide="settings-2"></i><span>Cài đặt</span></button>
+</header>
+<main>
+<nav class="workspaces">
+<button id="showLibrary" aria-pressed="true"><i data-lucide="layout-grid"></i>Thư viện <small id="total">0</small></button>
+<button id="showQueue" aria-pressed="false"><i data-lucide="clapperboard"></i>Chuyển đổi <small id="working"></small></button>
+<span class="spacer"></span><button class="primary" id="addVideo"><i data-lucide="plus"></i>Thêm video</button>
+</nav>
+<div id="libraryPane">
+<section class="receiver" id="receiverCard">
+<div class="signal"><i data-lucide="smartphone"></i></div>
+<div class="deviceText"><small id="localTransport">LOCALSEND</small><strong id="deviceName">Chưa chọn thiết bị</strong><p id="deviceMeta">Mở LocalSend trên iPhone cùng Wi-Fi.</p></div>
+<span class="spacer"></span>
+<label title="Chỉ tự gửi video chuyển đổi mới trong phiên này"><input type="checkbox" id="autoSend" disabled>Tự gửi video mới</label>
+<button id="devices"><i data-lucide="radar"></i><span>Tìm thiết bị</span></button>
+</section>
+<div class="filters">
+<div id="filters"><button data-filter="all" aria-pressed="true">Tất cả</button><button data-filter="ready">Chờ gửi</button><button data-filter="sent">Đã gửi</button><button data-filter="error">Cần kiểm tra</button></div>
+<span class="spacer"></span>
+<input id="searchMedia" type="search" placeholder="Tìm video, thiết bị…" aria-label="Tìm video, thiết bị">
+<button id="refreshMedia" title="Quét lại Outbox và Done"><i data-lucide="refresh-cw"></i><span>Quét lại</span></button>
+</div>
+<div class="tools"><label><input id="selectAll" type="checkbox">Chọn chưa gửi</label>
+<small id="summary"></small><span class="spacer"></span><button id="sendSelected" disabled class="primary">Gửi đã chọn</button></div>
+<div id="gallery"></div>
+<section id="noMedia"><i data-lucide="film"></i><h2>Thư viện chưa có video</h2><p>Thêm video để chuyển đổi hoặc chép MP4 vào Outbox rồi bấm Quét lại.</p><button id="openBox">Mở Outbox</button></section>
+</div>
+<div id="queuePane" hidden>
+<div id="ffmpegWarning" hidden>Chưa có ffmpeg.exe và ffprobe.exe. Chuyển đổi video cần hai tệp này đặt cạnh iSyncDrop.exe hoặc trong PATH.</div>
+<div id="warning" hidden>Chưa thấy Tailscale. Đang dùng địa chỉ mạng cục bộ.</div>
+<section id="drop">
+<svg width="116" height="78" viewBox="0 0 116 78" fill="none" aria-hidden="true">
+<defs><linearGradient id="grad" x2=".65" y2="1"><stop stop-color="#72c7ff"/><stop offset="1" stop-color="#395afb"/></linearGradient></defs>
+<g stroke="#648bff"><rect x="13" y="22" width="55" height="42" rx="9" transform="rotate(-17 40 43)" fill="#1b3169"/><rect x="48" y="19" width="55" height="42" rx="9" transform="rotate(15 76 40)" fill="#294384"/></g>
+<rect x="27" y="11" width="62" height="50" rx="12" fill="url(#grad)" stroke="#94caff"/>
+<path d="M52 26q0-3 3-1l15 9q3 2 0 4l-15 9q-3 2-3-1Z" fill="white"/>
+<circle cx="86" cy="57" r="14" fill="#eef6ff" stroke="#172750" stroke-width="3"/>
+<path d="M86 63V51m-5 5 5-5 5 5" stroke="#365de8" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<h1>Kéo thả video vào đây</h1>
+<p>MP4 · MOV · MKV · WEBM · AVI</p>
+<button id="pick" class="primary"><i data-lucide="folder-open"></i>Chọn video từ máy</button>
+</section>
+<section class="panel">
+<h2><i data-lucide="sliders-horizontal"></i>Thiết lập chuyển đổi</h2>
+<div id="ratios"></div>
+<div class="options">
+<label for="fit">Xử lý khung hình</label>
+<select id="fit"><option value="blur">Nền mờ</option><option value="crop">Cắt đầy</option><option value="pad">Viền đen</option></select>
+<div class="spacer"></div>
+<label><input id="gpu" type="checkbox">GPU NVENC</label>
+<label><input id="light" type="checkbox">Nén nhẹ (CRF 23)</label>
+</div>
+</section>
+<section class="panel">
+<h2><i data-lucide="layers"></i>Hàng đợi <small id="count">0</small><span class="spacer"></span><button id="out"><i data-lucide="folder-open"></i>Mở Outbox</button></h2>
+<div id="empty"><i data-lucide="list-video"></i>Chưa có video trong hàng đợi</div>
+<div id="jobs"></div>
+</section>
+</div></main>
+<dialog id="deviceDialog">
+<h2>Thiết bị LocalSend <span class="spacer"></span><button id="hideDevices" aria-label="Đóng">✕</button></h2>
+<p>Mở LocalSend trên điện thoại hoặc máy tính cùng Wi-Fi. Ứng dụng tự quét và kết nối lại thiết bị đã ghi nhớ. Ưu tiên HTTPS; HTTP không mã hóa, chỉ dùng trên mạng tin cậy.</p>
+<div id="paired"></div>
+<h3 id="foundTitle" hidden>Trên mạng</h3>
+<div id="results"></div>
+<h3 id="rememberedTitle" hidden>Đã ghi nhớ</h3>
+<div id="remembered"></div>
+<div class="line"><input id="manualIp" placeholder="IP iPhone hoặc để trống" aria-label="IP iPhone"><button id="discover" class="primary">Tìm</button></div>
+<p id="scanNote" role="status"></p>
+<label>Mã PIN nếu iPhone yêu cầu<input id="sendPin" type="password" inputmode="numeric" maxlength="12" autocomplete="off" placeholder="Chỉ dùng khi gửi thủ công"></label>
+<p>Tự gửi chỉ áp dụng cho video mới chuyển đổi trong phiên này. LocalSend xác nhận nhận file, chưa xác nhận lưu vào Ảnh.</p>
+<button id="doneDevices">Xong</button>
+</dialog>
+<dialog id="mediaDialog">
+<h2>Thông tin video<span class="spacer"></span><button id="hideMedia" aria-label="Đóng">✕</button></h2>
+<div id="infoBody"></div>
+</dialog>
+<dialog id="connect">
+<h2>Kết nối nhanh<span class="spacer"></span><button id="dismiss" aria-label="Đóng">✕</button></h2>
+<div id="pair">
+<img id="qr" hidden alt="Mã QR mở iSyncDrop trên iPhone">
+<strong id="instruction"></strong>
+<button id="lanLink" title="Sao chép URL"></button>
+<p id="localName"></p>
+</div>
+<p class="warn">Chỉ bật trên mạng tin cậy. Mọi thiết bị cùng mạng con có thể tải video, chuyển video sang Done và gửi ảnh hoặc video vào Inbox mà không cần khóa.</p>
+<p>Chế độ này tự tắt khi dừng máy chủ, lưu cài đặt, đổi địa chỉ mạng hoặc thoát ứng dụng. Đóng bảng này vẫn giữ kết nối.</p>
+<button class="primary" id="toggleQuick"></button>
+</dialog>
+<dialog id="drawer">
+<form id="form">
+<h2>Cài đặt<span class="spacer"></span><button type="button" id="close" aria-label="Đóng">✕</button></h2>
+<h3>Kết nối iPhone</h3>
+<label>Cổng TCP<input id="port" type="number" min="1" max="65535" required></label>
+<div class="rule"><span id="fire">Đang kiểm tra…</span><button type="button" id="unlock" hidden>Mở cổng ngay</button></div>
+<p>Đổi cổng sẽ cập nhật Windows Firewall khi lưu.</p>
+<label>Secret Key<div class="line"><input type="password" id="secretKey" required><button type="button" id="key">Sao chép</button></div></label>
+<h3>Thư mục</h3>
+<div id="paths"></div>
+<label><input type="checkbox" id="watch">Tự chuyển đổi video mới trong Hot Folder</label>
+<label><input type="checkbox" id="startup">Khởi động cùng Windows</label>
+<button class="primary" id="save">Lưu cài đặt</button>
+</form>
+</dialog>
+<div id="toast" popover="manual" role="status"></div>
+</body></html>

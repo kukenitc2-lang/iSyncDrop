@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="vi"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b0f19">
+<title>iSyncDrop · by HYDB</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;max-width:600px;padding:24px 18px 60px;background:#0b0f19;color:#eef3ff;font:16px/1.5 -apple-system,system-ui,sans-serif;color-scheme:dark}
+h1{font-size:22px;margin:0;letter-spacing:-.6px}h2{font-size:18px;margin:22px 0 8px}header,article{display:flex;align-items:center;justify-content:space-between;gap:14px}
+h1 span{font-size:12px;background:#192e55;color:#a5c4ff;border-radius:7px;padding:5px 8px;letter-spacing:0}
+section,details{background:#111827;border:1px solid #ffffff17;border-radius:18px;margin:16px 0;padding:16px}
+.hero{background:radial-gradient(ellipse at top right,#244b96,transparent 75%),#121e37;border-color:#395791}
+#count{font-size:30px;font-weight:750;line-height:1.2;letter-spacing:-.7px;margin:8px 0}
+p,small,li{font-size:14px;color:#adbbd1;overflow-wrap:anywhere}button,a,label{border:0;background:#20304d;color:#ccdfff;border-radius:12px;padding:11px 14px;text-decoration:none;font:inherit;font-weight:550;flex:none}
+label,.action{background:#386bf4;color:white;display:block;text-align:center}
+#native{background:transparent;color:#adccff;padding:12px 0 0;font-size:14px}
+article{border-top:1px solid #ffffff18;padding:15px 0}article div{overflow-wrap:anywhere;min-width:0}small{display:block}#status{color:#8ae1c0;margin-bottom:0}#uploads:disabled+label{opacity:.55}
+[hidden]{display:none!important}summary{cursor:pointer;color:#bad0ff;font-size:14px;font-weight:600}li{margin:9px 0}ol{padding-left:20px}b{color:white}
+</style></head>
+<body>
+<header><h1>iSyncDrop <span>by HYDB</span></h1><button id="reload">Làm mới</button></header>
+<section class="hero">
+<small id="host"></small>
+<div id="count" aria-live="polite">Đang kết nối…</div>
+<p id="size"></p>
+<a class="action" id="shortcut" hidden>Lưu tất cả qua Phím tắt</a>
+<a class="action" id="native">Mở app iSyncDrop đã cài ↗</a>
+</section>
+<details>
+<summary>Thiết lập Phím tắt HYDB lần đầu</summary>
+<ol>
+<li>Mở <b>Phím tắt → +</b>, đặt tên chính xác <b>HYDB</b>. Bật nhận đầu vào dạng văn bản trong bảng chia sẻ để chọn được biến Đầu vào phím tắt.</li>
+<li>Đặt biến <b>PC</b> bằng Đầu vào phím tắt. Dùng <b>Lấy nội dung của URL</b> với <b>[PC]/api/list</b>.</li>
+<li>Thêm <b>Lặp lại với từng mục</b> của kết quả. Trong vòng lặp, lấy giá trị từ điển <b>downloadUrl</b> của Mục lặp lại, đặt biến <b>Video</b>.</li>
+<li>Lấy nội dung URL <b>[PC][Video]</b> rồi <b>Lưu vào album ảnh</b>.</li>
+<li>Sau khi lưu, lấy giá trị <b>savedUrl</b> từ cùng Mục lặp lại vào biến <b>ĐãLưu</b>. Lấy nội dung URL <b>[PC][ĐãLưu]</b> bằng <b>POST</b>. Kết thúc vòng lặp.</li>
+</ol>
+<p>Chèn biến ở vị trí ngoặc vuông. Sau khi tạo xong, quay lại trang này và bấm Lưu tất cả. iOS có thể hỏi quyền mở Phím tắt, truy cập mạng và lưu vào Ảnh.</p>
+</details>
+<section>
+<input type="file" accept="image/*,video/*" multiple hidden id="uploads"><label for="uploads">Gửi ảnh và video lên PC</label>
+<p id="status" role="status">Chọn một hoặc nhiều tệp để gửi vào Inbox.</p>
+</section>
+<h2>Tải từng video</h2>
+<small>Tải thủ công giữ bản gốc trong Outbox. Mở tệp đã tải → Chia sẻ → Lưu video.</small>
+<div id="files" role="status"></div>
+<script>
+const $=id=>document.getElementById(id);
+$('host').textContent=location.host;
+$('native').href='isyncdrophydb://connect?pc='+encodeURIComponent(location.origin);
+$('shortcut').href='shortcuts://run-shortcut?name=HYDB&input=text&text='+encodeURIComponent(location.origin);
+async function request(path,options){
+ const r=await fetch(path,options);
+ if(r.status===401)throw Error('Kết nối nhanh đã tắt hoặc khác mạng. Quét lại mã trên PC.');
+ if(!r.ok)throw Error(r.status===400?'Kiểm tra tên và định dạng tệp.':'Không thể truyền tệp ('+r.status+').');
+ return r.json();
+}
+let loading=false,previous='';
+async function refresh(){
+ if(loading||document.hidden)return;
+ loading=true;
+ try{
+  const list=await request('/api/list');
+  $('count').textContent=list.length?list.length+' video sẵn sàng':'Đang chờ video';
+  $('size').textContent=list.length?list.reduce((n,f)=>n+f.sizeMB,0).toFixed(1)+' MB · Cần tạo Phím tắt HYDB một lần.':'Video mới sẽ tự xuất hiện tại đây.';
+  $('shortcut').hidden=!list.length;
+  const signature=JSON.stringify(list);
+  if(signature===previous)return;
+  previous=signature;$('files').replaceChildren();
+  for(const item of list){
+   const row=document.createElement('article'),info=document.createElement('div'),size=document.createElement('small'),a=document.createElement('a');
+   info.textContent=item.fileName.replace(/_[a-f0-9]{32}\.mp4$/i,'.mp4');size.textContent=item.sizeMB+' MB';info.append(size);
+   a.href=item.downloadUrl;a.download=item.fileName;a.textContent='Tải về';row.append(info,a);$('files').append(row);
+  }
+ }catch(e){previous='';$('files').replaceChildren();$('count').textContent='Chưa kết nối';$('size').textContent=e.message;$('shortcut').hidden=true}
+ finally{loading=false}
+}
+$('reload').onclick=refresh;
+$('uploads').onchange=async e=>{
+ const input=e.target, files=Array.from(input.files);
+ input.disabled=true;
+ let count=0;
+ try{
+  for(const file of files){
+   $('status').textContent='Đang gửi '+(count+1)+'/'+files.length+' · '+file.name;
+   const data=new FormData();data.append('file',file);
+   await request('/api/upload',{method:'POST',body:data});count++;
+  }
+  $('status').textContent='Đã gửi '+count+' tệp vào Inbox.';
+ }catch(e){$('status').textContent='Đã gửi '+count+'/'+files.length+'. '+e.message}
+ finally{input.disabled=false;input.value=''}
+};
+document.addEventListener('visibilitychange',refresh);
+setInterval(refresh,5000);refresh();
+</script></body></html>

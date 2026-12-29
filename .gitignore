@@ -1,0 +1,9 @@
+bin/
+obj/
+*.user
+*.WebView2/
+*.pfx
+*.log
+config.json
+dist/
+.zwork/
