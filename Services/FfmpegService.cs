@@ -25,7 +25,7 @@ public static class FfmpegService
     internal static async Task<string> Run(string tool, IEnumerable<string> args, CancellationToken token, Action<string>? report = null)
     {
         token.ThrowIfCancellationRequested();
-        var exe = Find(tool) ?? throw new FileNotFoundException($"Thiếu {tool}.exe. Đặt ffmpeg.exe và ffprobe.exe cạnh ứng dụng hoặc trong PATH để chuyển đổi video.");
+        var exe = Find(tool) ?? throw new FileNotFoundException(Loc.T("be.missingFfmpeg", tool));
         var start = new ProcessStartInfo(exe)
         {
             UseShellExecute = false,
@@ -58,7 +58,7 @@ public static class FfmpegService
             "blur" => $"[0:V:0]split=2[bg][main];[bg]{fill},boxblur=20:5[base];[main]{fit}[fg];[base][fg]overlay=(W-w)/2:(H-h)/2,setsar=1[v]",
             "crop" => $"[0:V:0]{fill}[v]",
             "pad" => $"[0:V:0]{fit},pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:black[v]",
-            _ => throw new ArgumentException("Kiểu nền không hợp lệ")
+            _ => throw new ArgumentException(Loc.T("be.invalidFit"))
         };
     }
     static string Field(JsonElement obj, string key) => obj.ValueKind == JsonValueKind.Object && obj.TryGetProperty(key, out var x) ? x.ToString() : "";
@@ -70,7 +70,7 @@ public static class FfmpegService
         using var doc = JsonDocument.Parse(json);
         var streams = doc.RootElement.GetProperty("streams").EnumerateArray().ToArray();
         var v = streams.FirstOrDefault(x => Field(x, "codec_type") == "video" && Field(x.GetProperty("disposition"), "attached_pic") != "1");
-        if (v.ValueKind == JsonValueKind.Undefined) throw new InvalidDataException("Không tìm thấy video.");
+        if (v.ValueKind == JsonValueKind.Undefined) throw new InvalidDataException(Loc.T("be.noVideoStream"));
         var a = streams.FirstOrDefault(x => Field(x, "codec_type") == "audio");
         double duration = Number(Field(doc.RootElement.GetProperty("format"), "duration"));
         int w = v.GetProperty("width").GetInt32(), h = v.GetProperty("height").GetInt32();

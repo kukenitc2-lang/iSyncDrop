@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Security.Cryptography;
+using iSyncDrop.Services;
 
 namespace iSyncDrop.Models;
 
@@ -19,20 +20,25 @@ public sealed record AppConfig
     public string HotFolder { get; init; } = Default("HotFolder");
     public bool Watch { get; init; }
     public bool Startup { get; init; }
+    public string Language { get; init; } = Loc.DefaultLanguage;
 
     public static AppConfig Load()
     {
         var path = File.Exists(FilePath) ? FilePath : File.Exists(LegacyPath) ? LegacyPath : null;
-        return path == null ? new() : JsonSerializer.Deserialize<AppConfig>(File.ReadAllText(path), Json) ?? throw new InvalidDataException("config.json trống");
+        if (path == null) return new();
+        var config = JsonSerializer.Deserialize<AppConfig>(File.ReadAllText(path), Json) ?? throw new InvalidDataException(Loc.T("be.configEmpty"));
+        // Older configs have no language field; unknown values fall back to Vietnamese.
+        return Loc.Supported(config.Language) ? config : config with { Language = Loc.DefaultLanguage };
     }
     public void Validate()
     {
         if (Port is < 1 or > 65535 || string.IsNullOrEmpty(SecretKey) || SecretKey.Any(c => c < 33 || c > 126))
-            throw new ArgumentException("Kiểm tra cổng và khóa bí mật (ASCII, không khoảng trắng).");
+            throw new ArgumentException(Loc.T("be.configKeyPort"));
         var paths = new[] { Outbox, Done, Inbox, HotFolder };
         if (paths.Any(p => !Path.IsPathFullyQualified(p) || p.StartsWith(@"\\"))
             || paths.Select(p => Path.TrimEndingDirectorySeparator(Path.GetFullPath(p))).Distinct(StringComparer.OrdinalIgnoreCase).Count() != 4)
-            throw new ArgumentException("Chọn bốn thư mục cục bộ khác nhau.");
+            throw new ArgumentException(Loc.T("be.configFolders"));
+        if (!Loc.Supported(Language)) throw new ArgumentException(Loc.T("be.configLanguage"));
         foreach (var p in paths) Directory.CreateDirectory(p);
     }
     public void Save()

@@ -6,7 +6,7 @@
     <Product>iSyncDrop by HYDB</Product>
     <AssemblyTitle>iSyncDrop · by HYDB</AssemblyTitle>
     <Description>Gửi video qua LocalSend, nhận video từ iPhone · by HYDB</Description>
-    <Version>2.1.0</Version>
+    <Version>2.2.0</Version>
     <TargetFramework>net8.0-windows</TargetFramework>
     <UseWindowsForms>true</UseWindowsForms>
     <ApplicationManifest>app.manifest</ApplicationManifest>

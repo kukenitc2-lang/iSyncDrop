@@ -13,6 +13,7 @@
 - **Nhận video từ iPhone**: máy chủ HTTP nội bộ có Secret Key, trang web tối ưu cho Safari, *Kết nối nhanh* bằng QR không cần khóa (tự tắt), Phím tắt iOS (Shortcuts) và app iOS riêng (mã nguồn trong `iOS/`).
 - **Tự động hóa**: Hot Folder tự chuyển đổi video mới, tự gửi video vừa chuyển đổi, khởi động cùng Windows, chạy ẩn xuống khay hệ thống.
 - **Portable một tệp EXE**: self-contained .NET 8 + ASP.NET Core + giao diện web nhúng sẵn (chạy offline, không CDN); cấu hình và dữ liệu nằm ở `%LOCALAPPDATA%\iSyncDrop`.
+- **Đa ngôn ngữ (10 ngôn ngữ)**: Tiếng Việt (mặc định), English, 简体中文, Español, Français, Deutsch, Português, Русский, 日本語, 한국어. Đổi ngay trong **Cài đặt → Ngôn ngữ**; lựa chọn lưu vào `config.json` và áp dụng cho cả giao diện lẫn thông báo/hộp thoại Windows.
 
 ![Bảng Thiết bị LocalSend](docs/screenshots/devices.png)
 
@@ -44,6 +45,7 @@
 | `Services/LocalApiServer.cs` | Máy chủ HTTP (ping/list/file/upload), Kết nối nhanh QR |
 | `Services/FfmpegService.cs` | ffprobe/ffmpeg: remux, chuyển mã theo preset |
 | `Services/FirewallHelper.cs`, `TailscaleHelper.cs`, `JobQueueManager.cs`, `FolderWatcherService.cs`, `WebAssets.cs` | Windows Firewall, địa chỉ LAN/Tailscale + QR, hàng đợi chuyển đổi, Hot Folder, trích giao diện nhúng |
+| `Services/Localization.cs`, `wwwroot/i18n.js` | Bộ từ điển 10 ngôn ngữ cho backend và giao diện (sinh từ cùng một bảng khóa) |
 | `Models/` | `AppConfig`, `VideoPreset`, `VideoJob` |
 | `wwwroot/` | Giao diện HTML/CSS/JS; Lucide cục bộ ở `wwwroot/vendor` |
 | `iOS/` | App iOS (Swift + bản Objective-C build trên Windows) và hướng dẫn tạo IPA |
@@ -145,6 +147,12 @@ Khi tải trọn tệp với `consume=true`, máy chủ chuyển video sang Done
 5. Sau bước POST, lấy giá trị từ điển `fileName` từ phản hồi và thêm **Hiển thị thông báo** với tên vừa nhận. Kết thúc vòng lặp. Từ Ảnh hoặc Tệp chọn **Chia sẻ → Gửi lên PC**. Kiểm tra Inbox và thông báo trong khay hệ thống.
 
 API cũng nhận POST dạng dữ liệu nhị phân trực tiếp, kèm header `X-File-Name` chứa tên tệp có phần mở rộng, mã hóa URL cho ký tự ngoài ASCII. Ngoài phiên nhanh trên LAN, mọi endpoint trừ ping đều yêu cầu `X-Secret-Key`. HTTP 401 thường do thiếu hoặc sai khóa. HTTP 404 khi tải nghĩa là không có video phù hợp.
+
+### Ngôn ngữ
+
+Ứng dụng có sẵn 10 ngôn ngữ: **Tiếng Việt** (mặc định), **English**, **简体中文**, **Español**, **Français**, **Deutsch**, **Português**, **Русский**, **日本語**, **한국어**. Mở **Cài đặt → Ngôn ngữ**, chọn ngôn ngữ rồi bấm **Lưu cài đặt** — giao diện, thông báo, khay hệ thống và hộp thoại Windows đổi ngay, lựa chọn được lưu trong `config.json`. Máy đã dùng bản cũ (chưa có trường `language`) tự dùng tiếng Việt; giá trị không hợp lệ cũng tự quay về tiếng Việt.
+
+Thêm/sửa chuỗi: mọi khóa nằm trong `wwwroot/i18n.js` (`window.I18N`, 215 khóa × 10 ngôn ngữ) và `Services/Localization.cs` (khóa `be.*` cho backend). Hai tệp dùng chung bộ khóa; placeholder dạng `{name}` (JS) và `{0}` (C#) phải giữ nguyên khi dịch. Kiểm thử tự động sẽ báo nếu thiếu khóa hoặc thiếu bản dịch.
 
 ### Chuyển đổi và kiểm thử
 

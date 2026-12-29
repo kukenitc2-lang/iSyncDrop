@@ -85,31 +85,31 @@ public sealed class LocalSendClient : IDisposable
         string? alias = data.GetProperty("alias").GetString();
         if (scheme == "http") fp = data.GetProperty("fingerprint").GetString();
         if (string.IsNullOrWhiteSpace(alias) || alias.Length > 100 || string.IsNullOrEmpty(fp) || fp.Length > 256 || fp == Fingerprint)
-            throw new InvalidDataException("Thông tin LocalSend không hợp lệ.");
+            throw new InvalidDataException(Loc.T("be.invalidPeerInfo"));
         return new Peer(alias, ip, port, fp, scheme);
     }
     public async Task<Peer> Verify(Peer peer, CancellationToken ct)
     {
-        if (!IPAddress.TryParse(peer.Ip, out var ip)) throw new IOException("Địa chỉ thiết bị không hợp lệ.");
+        if (!IPAddress.TryParse(peer.Ip, out var ip)) throw new IOException(Loc.T("be.invalidDeviceAddress"));
         if (!IPAddress.IsLoopback(ip))
         {
             var lan = TailscaleHelper.CurrentLan();
             if (lan == null || !lan.Allows(lan.Ip, ip) || ip.Equals(lan.Ip))
-                throw new IOException("Thiết bị không còn cùng mạng. Hãy tìm lại iPhone.");
+                throw new IOException(Loc.T("be.deviceDifferentNetwork"));
         }
         var current = await Register(peer.Ip, peer.Port, ct, peer.Protocol);
-        if (current.Fingerprint != peer.Fingerprint) throw new IOException("Thiết bị đã thay đổi. Hãy chọn lại iPhone.");
+        if (current.Fingerprint != peer.Fingerprint) throw new IOException(Loc.T("be.deviceChanged"));
         return current;
     }
 
     public async Task<Peer[]> Discover(string? manual, Peer? remembered, CancellationToken ct)
     {
-        var lan = TailscaleHelper.CurrentLan() ?? throw new IOException("Chưa có mạng LAN.");
+        var lan = TailscaleHelper.CurrentLan() ?? throw new IOException(Loc.T("be.noLan"));
         bool Valid(IPAddress ip) => lan.Allows(lan.Ip, ip) && !ip.Equals(lan.Ip);
         if (!string.IsNullOrWhiteSpace(manual))
         {
             if (!IPEndPoint.TryParse(manual.Trim(), out var end) || !Valid(end.Address))
-                throw new ArgumentException("Nhập IPv4 cùng mạng với PC, ví dụ 192.168.1.10:53317.");
+                throw new ArgumentException(Loc.T("be.manualIpHint"));
             return [await Register(end.Address.ToString(), end.Port == 0 ? DefaultPort : end.Port, ct)];
         }
         var candidates = new ConcurrentDictionary<IPEndPoint, string>();
@@ -200,11 +200,11 @@ public sealed class LocalSendClient : IDisposable
         if (response.IsSuccessStatusCode) return;
         throw new IOException((int)response.StatusCode switch
         {
-            401 => "LocalSend yêu cầu mã PIN hoặc PIN chưa đúng.",
-            403 => "Thiết bị từ chối nhận video.",
-            409 => "Thiết bị đang bận. Thử gửi lại sau.",
-            429 => "Quá nhiều yêu cầu. Chờ trước khi thử lại.",
-            _ => $"LocalSend trả về HTTP {(int)response.StatusCode}."
+            401 => Loc.T("be.pinRequired"),
+            403 => Loc.T("be.refused"),
+            409 => Loc.T("be.busy"),
+            429 => Loc.T("be.tooMany"),
+            _ => Loc.T("be.httpError", (int)response.StatusCode)
         });
     }
     public async Task Upload(Peer device, string name, Stream stream, string pin, Action<long> progress, CancellationToken ct)
@@ -221,7 +221,7 @@ public sealed class LocalSendClient : IDisposable
         var body = await response.Content.ReadFromJsonAsync<JsonElement>(wait.Token);
         if (!body.TryGetProperty("sessionId", out var sid) || string.IsNullOrEmpty(sid.GetString()) ||
             !body.GetProperty("files").TryGetProperty(id, out var token) || string.IsNullOrEmpty(token.GetString()))
-            throw new IOException("Thiết bị không nhận video này.");
+            throw new IOException(Loc.T("be.notAccepted"));
         string session = Uri.EscapeDataString(sid.GetString()!);
         try
         {
@@ -232,7 +232,7 @@ public sealed class LocalSendClient : IDisposable
             progress(0);
             using var sent = await client.PostAsync($"upload?sessionId={session}&fileId={id}&token={Uri.EscapeDataString(token.GetString()!)}", content, upload.Token);
             Check(sent);
-            if (stream.Position != stream.Length) throw new IOException("Truyền chưa đủ dữ liệu.");
+            if (stream.Position != stream.Length) throw new IOException(Loc.T("be.shortTransfer"));
         }
         catch
         {

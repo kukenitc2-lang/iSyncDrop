@@ -13,7 +13,7 @@ public static class FirewallHelper
     {
         using var p = Process.Start(new ProcessStartInfo(Netsh, $"advfirewall firewall show rule name=\"{Rule(port)}\"")
         { UseShellExecute = false, CreateNoWindow = true })!;
-        if (!p.WaitForExit(8000)) { p.Kill(); throw new TimeoutException("Không thể kiểm tra Firewall."); }
+        if (!p.WaitForExit(8000)) { p.Kill(); throw new TimeoutException(Loc.T("be.firewallCheckTimeout")); }
         return p.ExitCode == 0;
     }
 
@@ -52,7 +52,7 @@ public static class FirewallHelper
             }
             if (await run(start) != 0 || !await Task.Run(() => exists(port)) ||
                 (remove && await Task.Run(() => exists(previous!.Value))))
-                throw new InvalidOperationException("Không cập nhật được Firewall. Kiểm tra rule trong Windows.");
+                throw new InvalidOperationException(Loc.T("be.firewallFailed"));
         }
         finally { Gate.Release(); }
     }

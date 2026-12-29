@@ -6,9 +6,9 @@
  const failed=m=>['error','interrupted','cancelled'].includes(m.state)||m.missing||!!(m.state==='sent'&&m.message);
  const already=m=>peer&&m.history.some(r=>r.fingerprint===peer.fingerprint);
  const canSelect=m=>!m.missing&&!active(m)&&!already(m)&&m.state!=='interrupted'&&!m.archived;
- const states={ready:'Chờ gửi',archived:'Trong Done',downloaded:'Đã tải qua API',sent:'Đã gửi',waiting:'Chờ xác nhận',sending:'Đang gửi',queued:'Trong hàng gửi',interrupted:'Cần kiểm tra',error:'Gửi lỗi',cancelled:'Đã hủy'};
+ const stateLabel=m=>m.missing?t('card.missing'):t('state.'+m.state);
  const size=b=>b>=1073741824?(b/1073741824).toFixed(2)+' GB':b<1048576?Math.ceil(b/1024)+' KB':(b/1048576).toFixed(1)+' MB';
- const date=s=>new Date(s).toLocaleString('vi-VN',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});
+ const date=s=>new Date(s).toLocaleString(dateLocale(),{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});
  const time=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
  function el(tag,cls,txt){
   const x=document.createElement(tag);x.className=cls;if(txt!=null)x.textContent=txt;return x;
@@ -32,10 +32,10 @@
  function ago(s){
   if(!s)return '';
   const m=Math.floor((Date.now()-Date.parse(s))/60000);
-  if(m<1)return 'vừa xong';
-  if(m<60)return m+' phút trước';
+  if(m<1)return t('time.now');
+  if(m<60)return t('time.minutes',{n:m});
   const h=Math.floor(m/60);
-  return h<24?h+' giờ trước':Math.floor(h/24)+' ngày trước';
+  return h<24?t('time.hours',{n:h}):t('time.days',{n:Math.floor(h/24)});
  }
  function scan(){
   if(scanning)return;
@@ -52,16 +52,16 @@
  $('discover').onclick=scan;
  $('manualIp').onkeydown=e=>{if(e.key==='Enter')scan()};
  $('autoSend').onchange=()=>{
-  if($('autoSend').checked&&!window.confirm('Tự gửi mọi video mới chuyển đổi trong phiên này, kể cả Hot Folder, tới '+peer.alias+'?'+(peer.protocol==='http'?' HTTP không mã hóa.':''))){
+  if($('autoSend').checked&&!window.confirm(t('confirm.autoSend',{alias:peer.alias,insecure:peer.protocol==='http'?t('insecure.suffix'):''}))){
    $('autoSend').checked=false;return;
   }
   send('auto_send',{enabled:$('autoSend').checked});
  };
  function deviceMeta(seen){
-  if(peer)return peer.ip+' · '+(seen?'Đã tìm thấy · Không cần bấm Start':'Đã ghi nhớ · Chưa thấy trên mạng');
-  if(scanning)return 'Đang quét thiết bị LocalSend trên mạng LAN…';
-  if(found.length)return 'Tìm thấy '+found.length+' thiết bị LocalSend · Bấm Tìm thiết bị để chọn.';
-  return 'Mở LocalSend trên iPhone cùng Wi-Fi.';
+  if(peer)return peer.ip+' · '+(seen?t('device.found'):t('device.rememberedOffline'));
+  if(scanning)return t('device.scanning');
+  if(found.length)return t('device.foundCount',{n:found.length});
+  return t('device.emptyHint');
  }
  function peerButton(p,onPick){
   const b=button('',onPick,'peer');
@@ -74,8 +74,8 @@
   if(peer){
     const seen=found.some(x=>x.fingerprint===peer.fingerprint);
     const box=el('div','pairedText');
-    box.append(el('strong','',peer.alias),el('small',seen?'ok':'warn',peer.ip+':'+peer.port+' · '+peer.protocol.toUpperCase()+(seen?' · Đang online':' · Đã ghi nhớ')));
-    $('paired').append(box,button('Bỏ chọn',()=>send('select_peer',{fingerprint:''})));
+    box.append(el('strong','',peer.alias),el('small',seen?'ok':'warn',peer.ip+':'+peer.port+' · '+peer.protocol.toUpperCase()+' · '+(seen?t('device.online'):t('device.rememberedTag'))));
+    $('paired').append(box,button(t('device.deselect'),()=>send('select_peer',{fingerprint:''})));
   }
   $('foundTitle').hidden=!found.length;
   $('results').replaceChildren();
@@ -88,35 +88,37 @@
     const b=button('',()=>{send('select_peer',{fingerprint:p.fingerprint});$('deviceDialog').close()},'peer');
     b.setAttribute('aria-pressed',peer?.fingerprint===p.fingerprint);
     b.append(el('strong','',p.alias),el('small','',p.ip+':'+p.port+' · '+p.protocol.toUpperCase()+(p.seen?' · '+ago(p.seen):'')));
-    const x=button('✕',()=>{if(window.confirm('Xóa '+p.alias+' khỏi danh sách ghi nhớ?'))send('forget_peer',{fingerprint:p.fingerprint})},'forget');
-    x.title='Xóa khỏi ghi nhớ';x.setAttribute('aria-label','Xóa '+p.alias+' khỏi ghi nhớ');
+    const x=button('✕',()=>{if(window.confirm(t('device.confirmForget',{alias:p.alias})))send('forget_peer',{fingerprint:p.fingerprint})},'forget');
+    x.title=t('device.forgetTitle');x.setAttribute('aria-label',t('device.forgetAria',{alias:p.alias}));
     row.append(b,x);
     $('remembered').append(row);
   }
-  $('scanNote').textContent=scanning?'Đang tìm thiết bị LocalSend trên mạng LAN…':
-   found.length?'Chọn thiết bị nhận. Thiết bị đã ghi nhớ được ưu tiên kết nối lại.':'Không tìm thấy thiết bị. Kiểm tra Wi-Fi hoặc nhập IP iPhone rồi bấm Tìm.';
+  $('scanNote').textContent=scanning?t('device.scanningNote'):
+   found.length?t('device.chooseNote'):t('device.notFoundNote');
   $('discover').disabled=scanning;
-  $('discover').textContent=scanning?'Đang tìm…':'Tìm';
+  $('discover').textContent=scanning?t('device.finding'):t('device.find');
   $('devices').classList.toggle('scanning',scanning);
  }
  function devices(m){
   if(peer?.fingerprint!==m.selected?.fingerprint){selected.clear();$('sendPin').value=''}
   peer=m.selected;found=m.peers||[];remembered=m.known||[];scanning=!!m.scanning;
   $('autoSend').checked=m.auto;$('autoSend').disabled=!peer;
-  $('deviceName').textContent=peer?peer.alias:'Chưa chọn thiết bị';
-  $('localTransport').textContent=peer?.protocol==='http'?'LOCALSEND · HTTP KHÔNG MÃ HÓA':peer?'LOCALSEND · HTTPS':'LOCALSEND';
+  $('deviceName').textContent=peer?peer.alias:t('receiver.empty');
+  $('localTransport').textContent=peer?.protocol==='http'?t('transport.http'):peer?t('transport.https'):'LOCALSEND';
   $('localTransport').classList.toggle('warn',peer?.protocol==='http');
   const seen=peer&&found.some(x=>x.fingerprint===peer.fingerprint);
   $('receiverCard').classList.toggle('connected',!!seen);
   $('deviceMeta').textContent=deviceMeta(seen);
-  $('devices').querySelector('span').textContent=peer?'Thiết bị':'Tìm thiết bị';
+  $('devices').querySelector('span').textContent=peer?t('receiver.device'):t('receiver.find');
   renderDevices();
   redraw();
  }
  function dispatch(list,repeat){
   if(!peer){openDevices();return}
   if(!list.length)return;
-  const message=(repeat?'Gửi lại ':'Gửi ')+list.length+' video ('+size(list.reduce((a,m)=>a+m.bytes,0))+') tới '+peer.alias+' · '+peer.ip+'?'+(peer.protocol==='http'?' Kết nối HTTP không mã hóa.':'');
+  const total=size(list.reduce((a,m)=>a+m.bytes,0));
+  const insecure=peer.protocol==='http'?t('insecure.suffix'):'';
+  const message=t(repeat?'confirm.resend':'confirm.send',{n:list.length,size:total,alias:peer.alias,ip:peer.ip,insecure});
   if(!window.confirm(message))return;
   send('transfer_files',{ids:list.map(x=>x.id),fingerprint:peer.fingerprint,pin:$('sendPin').value.trim(),repeat});
   selected.clear();redraw();
@@ -133,7 +135,7 @@
  function transferLabel(m){
   const p=progress.get(m.id);
   if(m.state==='sending'&&p)return p.percent+'% · '+p.mbps+' MB/s · '+time(p.eta);
-  if(m.missing)return 'Không tìm thấy file trên PC';
+  if(m.missing)return t('media.missingFile');
   if(m.message)return m.message;
   const last=m.history.at(-1);
   return last?last.device+' · '+date(last.time):date(m.modified);
@@ -143,36 +145,36 @@
   const body=$('infoBody');
   body.replaceChildren(preview(m),el('h3','',m.name),el('p','',[m.resolution,size(m.bytes),date(m.modified)].filter(Boolean).join(' · ')),el('p','filepath',m.path));
   if(m.message)body.append(el('p','warn',m.message));
-  body.append(el('h3','', 'Lịch sử gửi · '+m.history.length));
-  if(!m.history.length)body.append(el('p','',m.archived?'Tệp đã có trong Done, chưa có lịch sử xác nhận.':'Chưa ghi nhận lượt gửi thành công.'));
+  body.append(el('h3','', t('media.history',{n:m.history.length})));
+  if(!m.history.length)body.append(el('p','',m.archived?t('media.noHistoryArchived'):t('media.noHistory')));
   for(const r of [...m.history].reverse()){
    body.append(el('strong','historyName',r.device),el('small','',date(r.time)+(r.fingerprint?' · ID '+r.fingerprint.slice(0,12):'')));
   }
-  if(!m.missing)body.append(button('Hiện trong Explorer',()=>send('media_folder',{id:m.id})));
+  if(!m.missing)body.append(button(t('media.reveal'),()=>send('media_folder',{id:m.id})));
   if(!$('mediaDialog').open)$('mediaDialog').showModal();
  }
  function card(m){
   const c=el('article','mediaCard');c.dataset.key=m.id;
   const cover=preview(m);
-  const show=button('',()=>info(m),'showInfo');show.title='Xem lịch sử gửi';show.append(cover);
-  const badge=el('span','chip '+(failed(m)?'bad':active(m)?'busy':m.history.length?'good':''),m.missing?'Thiếu file':states[m.state]);
+  const show=button('',()=>info(m),'showInfo');show.title=t('media.historyTooltip');show.append(cover);
+  const badge=el('span','chip '+(failed(m)?'bad':active(m)?'busy':m.history.length?'good':''),stateLabel(m));
   cover.append(badge);c.append(show);
   if(canSelect(m)){
-   const pick=el('input','pickMedia');pick.type='checkbox';pick.checked=selected.has(m.id);pick.setAttribute('aria-label','Chọn '+m.name);
+   const pick=el('input','pickMedia');pick.type='checkbox';pick.checked=selected.has(m.id);pick.setAttribute('aria-label',t('card.selectAria',{name:m.name}));
    pick.onchange=()=>{if(pick.checked)selected.add(m.id);else selected.delete(m.id);selection()};
    c.append(pick);
   }
   const d=el('div','description');
   const name=button(m.name,()=>info(m),'mediaName');name.title=m.name;
-  const sub=el('small','meta',[m.resolution,size(m.bytes),m.history.length?m.history.length+' lần gửi':''].filter(Boolean).join(' · '));
+  const sub=el('small','meta',[m.resolution,size(m.bytes),m.history.length?t('card.sentTimes',{n:m.history.length}):''].filter(Boolean).join(' · '));
   const note=el('small','note'+(failed(m)?' warn':''),transferLabel(m));note.title=note.textContent;
   d.append(name,sub,note);
   const actions=el('div','actions');
-  actions.append(button('Chi tiết',()=>info(m)));
-  if(active(m))actions.append(button('Hủy gửi',()=>send('cancel_transfer',{id:m.id})));
+  actions.append(button(t('card.details'),()=>info(m)));
+  if(active(m))actions.append(button(t('card.cancelSend'),()=>send('cancel_transfer',{id:m.id})));
   else if(!m.missing){
    const repeat=!!already(m)||m.state==='interrupted'||m.archived;
-   actions.append(button(repeat?'Gửi lại':'Gửi',()=>dispatch([m],repeat),'sendOne'));
+   actions.append(button(repeat?t('card.resend'):t('card.send'),()=>dispatch([m],repeat),'sendOne'));
   }
   d.append(actions);c.append(d);return c;
  }
@@ -182,8 +184,8 @@
   $('selectAll').disabled=!eligible.length;
   $('selectAll').indeterminate=chosen.length>0&&chosen.length<eligible.length;
   $('sendSelected').disabled=!chosen.length;
-  $('sendSelected').textContent=chosen.length?'Gửi '+chosen.length+' video':'Gửi đã chọn';
-  $('summary').textContent=visible.length+' video · '+size(visible.reduce((a,m)=>a+m.bytes,0));
+  $('sendSelected').textContent=chosen.length?t('selection.sendCount',{n:chosen.length}):t('selection.selected');
+  $('summary').textContent=t('selection.summary',{n:visible.length,size:size(visible.reduce((a,m)=>a+m.bytes,0))});
  }
  function render(){
   frame=null;
@@ -196,12 +198,17 @@
   $('gallery').replaceChildren(...visible.map(card));
   $('total').textContent=list.length;
   $('noMedia').hidden=!!visible.length;
-  $('noMedia').querySelector('h2').textContent=list.length?'Không có video phù hợp':'Thư viện chưa có video';
+  $('noMedia').querySelector('h2').textContent=list.length?t('empty.noMatch'):t('empty.title');
   $('noMedia').querySelector('p').hidden=!!list.length;
   $('openBox').hidden=!!list.length;
   selection();
  }
  function redraw(){if(!frame)frame=requestAnimationFrame(render)}
+ // Called by app.js after a language switch so dynamic text is rebuilt in the new language.
+ window.onLibraryLanguageChanged=()=>{
+  devices({selected:peer,peers:found,known:remembered,auto:$('autoSend').checked,scanning});
+  if(detail&&items.has(detail))info(items.get(detail));
+ };
  $('selectAll').onchange=()=>{selected.clear();if($('selectAll').checked)visible.filter(canSelect).forEach(m=>selected.add(m.id));redraw()};
  $('sendSelected').onclick=()=>dispatch(visible.filter(m=>selected.has(m.id)&&canSelect(m)),false);
  $('searchMedia').oninput=()=>{selected.clear();redraw()};

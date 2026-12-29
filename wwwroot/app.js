@@ -7,25 +7,53 @@ let config, timer, ratio='iOS';
 const preset=()=>({ratio,fit:$('fit').value,gpu:$('gpu').checked,light:$('light').checked});
 const update=()=>send('preset',{preset:preset()});
 const options=[
- ['iOS','Chuẩn iOS','Giữ tỉ lệ gốc',16,26],
- ['9:16','9:16','TikTok / Reels',15,27],
- ['16:9','16:9','YouTube',27,15],
- ['4:5','4:5','Instagram / FB',20,25],
- ['1:1','1:1','Vuông',22,22]
+ ['iOS',()=>t('preset.ios.title'),()=>t('preset.ios.desc'),16,26],
+ ['9:16',()=>'9:16',()=>t('preset.916.desc'),15,27],
+ ['16:9',()=>'16:9',()=>t('preset.169.desc'),27,15],
+ ['4:5',()=>'4:5',()=>t('preset.45.desc'),20,25],
+ ['1:1',()=>'1:1',()=>t('preset.11.desc'),22,22]
 ];
-for(const [id,title,desc,w,h] of options){
- const b=document.createElement('button');
- b.innerHTML='<span class="frame"><b style="width:'+w+'px;height:'+h+'px"></b></span><span>'+title+'<small>'+desc+'</small></span>';
- b.dataset.id=id;
- b.onclick=()=>{select(id);update()};
- $('ratios').append(b);
+function buildRatios(){
+ $('ratios').replaceChildren();
+ for(const [id,title,desc,w,h] of options){
+  const b=document.createElement('button');
+  b.innerHTML='<span class="frame"><b style="width:'+w+'px;height:'+h+'px"></b></span><span><span class="ratioTitle"></span><small></small></span>';
+  b.dataset.id=id;
+  b.querySelector('.ratioTitle').textContent=title();
+  b.querySelector('small').textContent=desc();
+  b.onclick=()=>{select(id);update()};
+  $('ratios').append(b);
+ }
+ select(ratio);
 }
 function select(id){
  ratio=id;
  for(const b of $('ratios').children)b.setAttribute('aria-pressed',b.dataset.id===ratio);
  $('fit').disabled=ratio==='iOS';
 }
-select(ratio);
+// Language switch: re-render the dynamic lists and labels built at runtime.
+function onLanguage(){
+ buildRatios();
+ buildLanguageOptions();
+ const sel=$('language');if(sel&&config&&config.language)sel.value=config.language;
+ for(const b of document.querySelectorAll('#paths button'))b.textContent=t('btn.pick');
+ if(current)network(current);
+ stateText();
+ if(typeof window.onLibraryLanguageChanged==='function')window.onLibraryLanguageChanged();
+}
+window.onLanguageChanged=onLanguage;
+function buildLanguageOptions(){
+ const sel=$('language');
+ if(!sel||sel.options.length)return;
+ for(const l of window.I18N_LANGUAGES||[]){const o=document.createElement('option');o.value=l.code;o.textContent=l.name;sel.append(o)}
+}
+let current,serverRunning=false;
+function stateText(){
+ $('start').textContent=serverRunning?t('btn.stop'):t('btn.start');
+ $('status').textContent=serverRunning?t('status.running'):t('status.stopped');
+ $('status').title=t('status.title');
+ $('status').classList.toggle('on',serverRunning);
+}
 for(const k of ['fit','gpu','light'])$(k).onchange=update;
 $('pick').onclick=()=>send('pick_files',{preset:preset()});
 $('out').onclick=()=>send('open_folder');
@@ -45,14 +73,18 @@ zone.ondrop=e=>{
  if(files.length)window.chrome.webview.postMessageWithAdditionalObjects({type:'drop_files',preset:preset()},files);
 };
 const paths={outbox:'Outbox',done:'Done',inbox:'Inbox',hotFolder:'Hot Folder'};
-for(const [field,label] of Object.entries(paths)){
- const row=document.createElement('label');
- row.innerHTML=label+'<div class="line"><input required readonly id="'+field+'"><button type="button">Chọn</button></div>';
- row.querySelector('button').onclick=()=>send('pick_folder',{field,path:$(field).value});
- $('paths').append(row);
+function renderPaths(){
+ for(const [field,label] of Object.entries(paths)){
+  const row=document.createElement('label');
+  row.innerHTML=label+'<div class="line"><input required readonly id="'+field+'"><button type="button"></button></div>';
+  row.querySelector('button').textContent=t('btn.pick');
+  row.querySelector('button').onclick=()=>send('pick_folder',{field,path:$(field).value});
+  $('paths').append(row);
+ }
 }
 $('settings').onclick=()=>{
  if(!config)return;
+ buildLanguageOptions();
  for(const [key,value] of Object.entries(config))$(key)[typeof value==='boolean'?'checked':'value']=value;
  $('port').oninput();$('drawer').showModal();send('refresh');
 };
@@ -64,7 +96,6 @@ $('form').onsubmit=e=>{
  next.port=Number(next.port);
  send('save_config',{config:next});
 };
-const labels={waiting:'Đang chờ',running:'Đang xử lý',ready:'Sẵn sàng tải',sent:'Đã gửi LocalSend',downloaded:'Đã tải về iPhone',error:'Lỗi',cancelled:'Đã hủy'};
 function render(j){
  let row=$(j.id);
  if(!row){
@@ -77,16 +108,15 @@ function render(j){
  file.children[1].textContent=j.info;file.lastChild.textContent=j.error||'';
  target.textContent=j.preset.ratio;
  bar.value=j.progress;percent.textContent=j.progress+'%';
- status.className='badge '+j.status;status.textContent=labels[j.status];
+ status.className='badge '+j.status;status.textContent=t('job.'+j.status);
  size.textContent=(j.bytes/1048576).toFixed(1)+' MB';
- const [type,title]=['waiting','running'].includes(j.status)?['cancel_job','Hủy']:
- ['cancelled','error'].includes(j.status)?['retry_job','Chạy lại']:['open_folder','Mở thư mục'];
+ const [type,title]=['waiting','running'].includes(j.status)?['cancel_job',t('job.cancel')]:
+ ['cancelled','error'].includes(j.status)?['retry_job',t('job.retry')]:['open_folder',t('job.openFolder')];
  action.textContent=title;action.onclick=()=>send(type,{id:j.id});
  $('count').textContent=$('jobs').childElementCount;
  $('working').textContent=$('jobs').querySelectorAll('.running,.waiting').length||'';
  $('empty').hidden=true;
 }
-let current;
 $('quick').onclick=()=>{if(current){$('connect').showModal();send('refresh')}};
 $('dismiss').onclick=()=>$('connect').close();
 $('lanLink').onclick=()=>send('copy_text',{text:current.lanUrl});
@@ -94,20 +124,20 @@ $('toggleQuick').onclick=()=>send('quick_connect',{enable:!current.quick,url:cur
 function network(n){
  current=n;
  $('warning').hidden=n.tailscale&&!n.quick;
- $('warning').textContent=n.quick?'Đang mở kết nối LAN không cần khóa · '+n.adapter:
-  n.url?'Chưa thấy Tailscale. Đang dùng địa chỉ mạng cục bộ.':'Chưa có IP khả dụng. Hãy kết nối Wi-Fi hoặc Ethernet.';
+ $('warning').textContent=n.quick?t('net.quickOn',{adapter:n.adapter}):
+  n.url?t('net.noTailscale'):t('net.noIp');
  $('url').disabled=!n.url;
- $('url').querySelector('span').textContent=n.url||'Chưa có IP';
+ $('url').querySelector('span').textContent=n.url||t('url.noIp');
  $('quick').classList.toggle('ok',n.quick);
- $('quick').querySelector('span').textContent=n.quick?'QR · Không khóa':'Kết nối nhanh';
+ $('quick').querySelector('span').textContent=n.quick?t('quick.qrOn'):t('quick.label');
  $('qr').hidden=!n.quick;
  if(n.qr)$('qr').src=n.qr;else $('qr').removeAttribute('src');
- $('instruction').textContent=n.quick?'Dùng Camera iPhone quét mã trên cùng mạng Wi-Fi':
-  n.lanUrl?'Kết nối iPhone với cùng mạng · '+n.adapter:'Chưa có địa chỉ LAN. Hãy kiểm tra Wi-Fi hoặc Ethernet.';
+ $('instruction').textContent=n.quick?t('net.scanQr'):
+  n.lanUrl?t('net.connectSame',{adapter:n.adapter}):t('net.noLan');
  $('lanLink').hidden=!n.lanUrl;
  $('lanLink').textContent=n.lanUrl||'';
- $('localName').textContent=n.lanUrl?'Nếu mạng hỗ trợ .local, có thể dùng '+n.hostname:'';
- $('toggleQuick').textContent=n.quick?'Tắt kết nối nhanh':'Bật kết nối không cần khóa';
+ $('localName').textContent=n.lanUrl?t('net.localName',{host:n.hostname}):'';
+ $('toggleQuick').textContent=n.quick?t('net.toggleOff'):t('net.toggleOn');
  $('toggleQuick').disabled=!n.lanUrl;
 }
 function toast(text){
@@ -118,14 +148,13 @@ function toast(text){
 bridge?.addEventListener('message',({data:m})=>{
  switch(m.type){
   case 'init_state':
-   if(!config||config.port!==m.config.port){$('fire').textContent='Đang kiểm tra…';$('unlock').hidden=true}
-   config=m.config;network(m.network);
+   if(!config||config.port!==m.config.port){$('fire').textContent=t('settings.checking');$('unlock').hidden=true}
+   config=m.config;
+   if(config.language&&window.setLanguage)setLanguage(config.language);
+   network(m.network);
    $('ffmpegWarning').hidden=m.ffmpeg!==false;
    select(m.preset.ratio);$('fit').value=m.preset.fit;$('gpu').checked=m.preset.gpu;$('light').checked=m.preset.light;
-   $('start').textContent=m.running?'Stop':'Start';
-   $('status').textContent=m.running?'API đang chạy':'API đã dừng';
-   $('status').title='Máy chủ cho QR và Phím tắt. LocalSend hoạt động độc lập.';
-   $('status').classList.toggle('on',m.running);
+   serverRunning=!!m.running;stateText();
    m.jobs.forEach(render);break;
   case 'network':network(m.network);break;
   case 'job_updated':render(m.job);break;
@@ -135,11 +164,14 @@ bridge?.addEventListener('message',({data:m})=>{
   case 'firewall':
    if(config?.port!==m.port)break;
    $('fire').className=m.open?'ok':'warn';
-   $('fire').textContent='Firewall: '+(m.open?'Đã mở':m.open===false?'Chưa mở cổng':'Không xác định')+' · '+m.port;
+   $('fire').textContent=t(m.open?'fw.open':m.open===false?'fw.closed':'fw.unknown',{port:m.port});
    $('unlock').hidden=m.open!==false;break;
   case 'toast':toast(m.text);break;
  }
 });
 window.addEventListener('load',icons);
 window.addEventListener('focus',()=>{if(config)send('refresh')});
+buildRatios();
+buildLanguageOptions();
+renderPaths();
 icons();

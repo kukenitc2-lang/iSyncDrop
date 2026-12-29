@@ -14,7 +14,7 @@ public sealed class JobQueueManager
     public static bool Supported(string path) => Path.GetExtension(path).ToLowerInvariant() is ".mp4" or ".mov" or ".mkv" or ".webm" or ".avi";
     public void Add(string path, VideoPreset preset, string outbox)
     {
-        if (!Supported(path) || !File.Exists(path)) throw new IOException("Video không hợp lệ: " + Path.GetFileName(path));
+        if (!Supported(path) || !File.Exists(path)) throw new IOException(Loc.T("be.invalidVideo", Path.GetFileName(path)));
         var job = new VideoJob(path, preset, outbox);
         jobs[job.Id] = job;
         Updated?.Invoke(job);

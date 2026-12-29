@@ -110,6 +110,12 @@ static class Smoke
                 Check(await browser.ExecuteScriptAsync("document.querySelector('#connect').open && !current.quick && document.querySelector('#qr').hidden") == "true", "Quick Connect off by default");
                 await browser.ExecuteScriptAsync("document.querySelector('#connect').close()");
                 Check(await browser.ExecuteScriptAsync("document.querySelectorAll('header svg.lucide').length>0 && !document.querySelector('script[src*=\"://\"]') && !document.querySelector('link[href*=\"://\"]')") == "true", "offline UI assets");
+                Check(await browser.ExecuteScriptAsync("typeof setLanguage==='function' && I18N_LANGUAGES.length===10 && document.querySelector('#language').options.length===10 && Array.from(document.querySelectorAll('[data-i18n]')).every(e=>I18N.vi[e.dataset.i18n]!==undefined) && Array.from(document.querySelectorAll('[data-i18n-title]')).every(e=>I18N.vi[e.dataset.i18nTitle]!==undefined) && Array.from(document.querySelectorAll('[data-i18n-placeholder]')).every(e=>I18N.vi[e.dataset.i18nPlaceholder]!==undefined)") == "true", "language selector and i18n keys");
+                Check(await browser.ExecuteScriptAsync("(()=>{const v={};for(const [c,d] of Object.entries(I18N)){v[c]=Object.keys(d).length}return Object.values(v).every(n=>n===Object.keys(I18N.vi).length)&&Object.keys(I18N.vi).every(k=>Object.values(I18N).every(d=>typeof d[k]==='string'&&d[k].length>0))})()") == "true", "all languages complete");
+                await browser.ExecuteScriptAsync("setLanguage('en')");
+                Check(await browser.ExecuteScriptAsync("document.documentElement.lang==='en' && document.querySelector('#settings span').textContent==='Settings' && document.querySelector('#filters [data-filter=all]').textContent==='All' && document.querySelector('#addVideo span').textContent==='Add video' && document.querySelector('#devices span').textContent==='Device' && document.querySelector('#deviceMeta').textContent.includes('Remembered')") == "true", "English UI");
+                await browser.ExecuteScriptAsync("setLanguage('vi');config.language='vi'");
+                Check(await browser.ExecuteScriptAsync("document.querySelector('#settings span').textContent==='Cài đặt' && document.querySelector('#filters [data-filter=all]').textContent==='Tất cả'") == "true", "Vietnamese UI restored");
                 await browser.ExecuteScriptAsync("document.querySelector('#devices').click()");
                 await Task.Delay(300);
                 Check(await browser.ExecuteScriptAsync("document.querySelector('#deviceDialog').open && !!document.querySelector('#remembered')") == "true", "device dialog");
@@ -132,7 +138,20 @@ static class Smoke
         var web = WebAssets.Root;
         var index = File.ReadAllText(Path.Combine(web, "index.html"));
         Check(index.Contains("iSyncDrop") && !index.Contains("cdn.tailwindcss.com") && !index.Contains("unpkg.com")
-            && File.Exists(Path.Combine(web, "vendor", "lucide.min.js")) && File.Exists(WebAssets.PhonePage), "embedded offline web assets");
+            && File.Exists(Path.Combine(web, "vendor", "lucide.min.js")) && File.Exists(Path.Combine(web, "i18n.js")) && File.Exists(WebAssets.PhonePage), "embedded offline web assets");
+        Check(Loc.Languages.Length == 10 && Loc.Languages.Any(l => l.Code == "en" && l.Name == "English") && Loc.Languages.Any(l => l.Code == "ja"), "language list");
+        Loc.SetLanguage("en");
+        Check(Loc.T("be.saved") == "Settings saved" && Loc.T("be.missingFfmpeg", "ffmpeg").Contains("ffmpeg.exe") && Loc.T("be.reconnected", "Phone", "1.2.3.4") == "Reconnected to Phone · 1.2.3.4", "English backend strings");
+        Loc.SetLanguage("zh");
+        Check(Loc.T("be.saved") == "设置已保存", "Chinese backend strings");
+        Loc.SetLanguage("xx");
+        Check(Loc.Current == "vi" && Loc.T("be.saved") == "Đã lưu cài đặt", "unsupported language falls back to Vietnamese");
+        bool badLanguage = false;
+        try { (c with { Language = "xx" }).Validate(); } catch (ArgumentException) { badLanguage = true; }
+        Check(badLanguage, "config rejects unknown language");
+        var japanese = c with { Language = "ja" };
+        Check(JsonSerializer.Deserialize<AppConfig>(JsonSerializer.Serialize(japanese, AppConfig.Json), AppConfig.Json)!.Language == "ja", "language persisted in config");
+        Loc.SetLanguage("vi");
         var lan = new Lan(IPAddress.Parse("192.168.1.147"), 25, "test");
         var ctx = new DefaultHttpContext();
         ctx.Request.Host = new HostString("192.168.1.147", c.Port);

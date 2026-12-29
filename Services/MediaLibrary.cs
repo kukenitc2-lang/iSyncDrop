@@ -76,7 +76,7 @@ public sealed class MediaLibrary : IAsyncDisposable
                 }
                 var entry = JsonSerializer.Deserialize<Media>(rows.GetString(1))!;
                 if (entry.State is "sending" or "queued" or "waiting")
-                    entry = entry with { State = "interrupted", Message = "Phiên bị gián đoạn. Kiểm tra thiết bị trước khi gửi lại." };
+                    entry = entry with { State = "interrupted", Message = Loc.T("be.sessionInterrupted") };
                 items[entry.Id] = entry;
             }
         // Libraries from older versions stored only the selected peer; keep it in the remembered list too.
@@ -129,7 +129,7 @@ public sealed class MediaLibrary : IAsyncDisposable
         {
             if (Selected?.Fingerprint.Equals(fingerprint, StringComparison.OrdinalIgnoreCase) == true)
             {
-                if (active.Count != 0) throw new InvalidOperationException("Hủy hoặc đợi gửi xong trước khi đổi thiết bị.");
+                if (active.Count != 0) throw new InvalidOperationException(Loc.T("be.waitActive"));
                 Write("peer", null); Selected = null; Auto = false;
             }
             if (known.Remove(fingerprint)) SaveKnown();
@@ -154,7 +154,7 @@ public sealed class MediaLibrary : IAsyncDisposable
     {
         lock (gate)
         {
-            if (Selected?.Fingerprint != peer?.Fingerprint && active.Count != 0) throw new InvalidOperationException("Hủy hoặc đợi gửi xong trước khi đổi thiết bị.");
+            if (Selected?.Fingerprint != peer?.Fingerprint && active.Count != 0) throw new InvalidOperationException(Loc.T("be.waitActive"));
             if (peer != null)
             {
                 known[peer.Fingerprint] = peer with { Seen = DateTimeOffset.UtcNow };
@@ -246,11 +246,11 @@ public sealed class MediaLibrary : IAsyncDisposable
     {
         lock (gate)
         {
-            var device = Selected ?? throw new InvalidOperationException("Chọn thiết bị LocalSend trước.");
+            var device = Selected ?? throw new InvalidOperationException(Loc.T("be.chooseDeviceFirst"));
             var item = items[id];
             if (active.ContainsKey(id)) return;
-            if (!repeat && item.History.Any(r => r.Fingerprint == device.Fingerprint)) throw new InvalidOperationException("Đã gửi tới thiết bị này. Chọn Gửi lại nếu cần.");
-            if (item.Missing) throw new IOException("Không tìm thấy video trên PC.");
+            if (!repeat && item.History.Any(r => r.Fingerprint == device.Fingerprint)) throw new InvalidOperationException(Loc.T("be.alreadySent"));
+            if (item.Missing) throw new IOException(Loc.T("be.missingOnPc"));
             var cancel = CancellationTokenSource.CreateLinkedTokenSource(stop.Token);
             Save(item with { State = "queued", Message = device.Alias });
             active[id] = cancel;
@@ -272,7 +272,7 @@ public sealed class MediaLibrary : IAsyncDisposable
                 cancel.Token.ThrowIfCancellationRequested();
                 var info = new FileInfo(item.Path);
                 if (!info.Exists || info.Attributes.HasFlag(FileAttributes.ReparsePoint) || info.Length != item.Bytes || info.LastWriteTimeUtc != item.Modified)
-                    throw new IOException("Tệp đã thay đổi. Hãy làm mới thư viện.");
+                    throw new IOException(Loc.T("be.fileChanged"));
                 lock (gate) Save(items[id] with { State = "waiting", Message = peer.Alias });
                 var clock = new System.Diagnostics.Stopwatch();
                 long last = 0;
@@ -309,10 +309,10 @@ public sealed class MediaLibrary : IAsyncDisposable
             }
             catch (Exception ex)
             {
-                string message = accepted ? "Đã gửi nhưng chưa lưu trữ được: " + ex.Message :
-                    cancel.IsCancellationRequested ? "Đã hủy gửi." :
-                    ex is HttpRequestException or OperationCanceledException ? "Không kết nối được. Mở LocalSend, kiểm tra Wi-Fi và tìm lại thiết bị." : ex.Message;
-                if (started && !accepted) message += " Kiểm tra iPhone trước khi gửi lại.";
+                string message = accepted ? Loc.T("be.sentNotArchived", ex.Message) :
+                    cancel.IsCancellationRequested ? Loc.T("be.cancelledTransfer") :
+                    ex is HttpRequestException or OperationCanceledException ? Loc.T("be.connectFailed") : ex.Message;
+                if (started && !accepted) message += Loc.T("be.checkIphoneBeforeRetry");
                 lock (gate) Save(items[id] with { State = accepted ? "sent" : cancel.IsCancellationRequested ? "cancelled" : started ? "interrupted" : "error", Message = message });
                 Warning?.Invoke(message);
             }

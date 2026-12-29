@@ -27,9 +27,18 @@ public sealed class MainForm : Form
     AppConfig config;
     VideoPreset preset = new();
     bool exiting, closed;
+    readonly ContextMenuStrip trayMenu = new();
+    readonly ToolStripMenuItem trayOpen = new(), trayOutbox = new(), trayExit = new();
+    void ApplyLanguage()
+    {
+        trayOpen.Text = Loc.T("be.trayOpen");
+        trayOutbox.Text = Loc.T("be.trayOutbox");
+        trayExit.Text = Loc.T("be.trayExit");
+    }
     public MainForm(AppConfig initial, string? libraryRoot = null)
     {
         config = initial;
+        Loc.SetLanguage(config.Language);
         try
         {
             var icon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
@@ -42,7 +51,7 @@ public sealed class MainForm : Form
         library.Changed += item => Ui(() => Send(new { type = "media", item }));
         library.Progress += data => Ui(() => Send(data));
         library.Warning += Toast;
-        library.Delivered += (path, alias) => { queue.Delivered(path, "sent"); Toast("Đã gửi tới " + alias); };
+        library.Delivered += (path, alias) => { queue.Delivered(path, "sent"); Toast(Loc.T("be.delivered", alias)); };
         Text = "iSyncDrop • by HYDB";
         BackColor = view.DefaultBackgroundColor;
         ClientSize = new Size(1150, 780);
@@ -51,8 +60,8 @@ public sealed class MainForm : Form
         Controls.Add(view);
         server = new(queue.Consumed, name => Ui(() =>
         {
-            tray.ShowBalloonTip(4000, "Đã nhận từ iPhone", name, ToolTipIcon.Info);
-            Toast("Đã nhận " + name);
+            tray.ShowBalloonTip(4000, Loc.T("be.receivedTitle"), name, ToolTipIcon.Info);
+            Toast(Loc.T("be.received", name));
         }), Toast);
         server.Archived += library.Downloaded;
         queue.Updated += j =>
@@ -61,11 +70,12 @@ public sealed class MainForm : Form
                 try { library.Ready(j); } catch (Exception ex) { Toast(ex.Message); }
             Ui(() => Send(new { type = "job_updated", job = j }));
         };
-        var menu = new ContextMenuStrip();
-        menu.Items.Add("Mở iSyncDrop", null, (_, _) => Restore());
-        menu.Items.Add("Mở thư mục Outbox", null, (_, _) => Open(config.Outbox));
-        menu.Items.Add("Thoát", null, (_, _) => { exiting = true; Close(); });
-        tray.ContextMenuStrip = menu;
+        trayOpen.Click += (_, _) => Restore();
+        trayOutbox.Click += (_, _) => Open(config.Outbox);
+        trayExit.Click += (_, _) => { exiting = true; Close(); };
+        trayMenu.Items.AddRange([trayOpen, trayOutbox, trayExit]);
+        ApplyLanguage();
+        tray.ContextMenuStrip = trayMenu;
         tray.DoubleClick += (_, _) => Restore();
         tray.Visible = true;
         Shown += Initialize;
@@ -126,12 +136,12 @@ public sealed class MainForm : Form
             LogStartup(ex);
             if (IsWebViewMissing(ex))
             {
-                var answer = MessageBox.Show(this, "Máy này chưa có Microsoft Edge WebView2 Runtime (Windows 11 thường có sẵn).\n\nBấm Có để mở trang tải WebView2 Runtime, cài xong rồi chạy lại iSyncDrop.", "iSyncDrop", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
+                var answer = MessageBox.Show(this, Loc.T("be.webviewMissing"), "iSyncDrop", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
                 if (answer == DialogResult.Yes)
                     try { Process.Start(new ProcessStartInfo("https://go.microsoft.com/fwlink/p/?LinkId=2124703") { UseShellExecute = true }); }
                     catch (Exception) { }
             }
-            else MessageBox.Show(this, $"Không thể khởi động iSyncDrop. {ex.Message}\nNhật ký: {Path.Combine(DataRoot, "startup.log")}", "iSyncDrop");
+            else MessageBox.Show(this, Loc.T("be.startupError", ex.Message, Path.Combine(DataRoot, "startup.log")), "iSyncDrop");
             exiting = true;
             Close();
         }
@@ -160,7 +170,7 @@ public sealed class MainForm : Form
         Ui(() =>
         {
             RefreshAddress();
-            if (active) Toast("Địa chỉ mạng thay đổi. Đã tắt kết nối nhanh.");
+            if (active) Toast(Loc.T("be.addressChanged"));
             _ = Reconnect();
         });
     }
@@ -197,7 +207,7 @@ public sealed class MainForm : Form
                     library.Remember(found);
                     var back = library.Reconnect(found);
                     if (back != null && before != null && (before.Ip != back.Ip || before.Port != back.Port || before.Alias != back.Alias))
-                        Toast("Đã kết nối lại " + back.Alias + " · " + back.Ip);
+                        Toast(Loc.T("be.reconnected", back.Alias, back.Ip));
                 }
                 return found;
             }
@@ -215,7 +225,7 @@ public sealed class MainForm : Form
         catch (Exception ex) when (!exiting)
         {
             peers = [];
-            Toast(ex.Message == "Chưa có mạng LAN." ? "Chưa có mạng LAN. Kết nối Wi-Fi hoặc Ethernet rồi thử lại." : "Không kết nối được LocalSend. Kiểm tra IP và Wi-Fi.");
+            Toast(ex.Message == Loc.T("be.noLan") ? Loc.T("be.noLanHint") : Loc.T("be.discoverFailed"));
             Devices();
         }
     }
@@ -223,7 +233,7 @@ public sealed class MainForm : Form
     {
         if (fingerprint == "") { library.Choose(null, false); Devices(); return; }
         var chosen = peers.Concat(library.Known).FirstOrDefault(p => p.Fingerprint.Equals(fingerprint, StringComparison.OrdinalIgnoreCase))
-            ?? throw new InvalidOperationException("Không tìm thấy thiết bị.");
+            ?? throw new InvalidOperationException(Loc.T("be.deviceNotFound"));
         library.Choose(chosen, false);
         Devices();
         try
@@ -296,6 +306,8 @@ public sealed class MainForm : Form
     {
         next.Validate();
         var old = config;
+        Loc.SetLanguage(next.Language);
+        ApplyLanguage();
         bool restart = server.Running;
         if (restart) await server.StopAsync();
         try
@@ -317,7 +329,7 @@ public sealed class MainForm : Form
         }
         Send(new { type = "saved" });
         LibraryState();
-        Toast("Đã lưu cài đặt");
+        Toast(Loc.T("be.saved"));
     }
     async void MessageReceived(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
     {
@@ -339,14 +351,14 @@ public sealed class MainForm : Form
                     library.Choose(library.Selected, m.GetProperty("enabled").GetBoolean());
                     Devices(); break;
                 case "transfer_files":
-                    if (library.Selected == null || library.Selected.Fingerprint != Str("fingerprint")) throw new InvalidOperationException("Kiểm tra lại thiết bị nhận.");
+                    if (library.Selected == null || library.Selected.Fingerprint != Str("fingerprint")) throw new InvalidOperationException(Loc.T("be.checkTarget"));
                     foreach (var value in m.GetProperty("ids").EnumerateArray())
                         library.Enqueue(value.GetString()!, Str("pin"), m.GetProperty("repeat").GetBoolean());
                     break;
                 case "cancel_transfer": library.Cancel(Str("id")); break;
                 case "media_folder":
                     var entry = library.Get(Str("id"));
-                    if (entry.Missing) throw new IOException("Không tìm thấy video.");
+                    if (entry.Missing) throw new IOException(Loc.T("be.videoNotFound"));
                     Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), $"/select,\"{entry.Path}\"") { UseShellExecute = true });
                     break;
                 case "refresh": RefreshAddress(); await FirewallStatus(); break;
@@ -361,7 +373,7 @@ public sealed class MainForm : Form
                     using (var picker = new FolderBrowserDialog { InitialDirectory = Str("path") })
                         if (picker.ShowDialog(this) == DialogResult.OK) Send(new { type = "folder", field, path = picker.SelectedPath });
                     break;
-                case "copy_text": Clipboard.SetText(Str("text")); Toast("Đã sao chép"); break;
+                case "copy_text": Clipboard.SetText(Str("text")); Toast(Loc.T("be.copied")); break;
                 case "cancel_job": queue.Cancel(Guid.Parse(Str("id"))); break;
                 case "retry_job": queue.Retry(Guid.Parse(Str("id")), config.Outbox); break;
                 case "open_folder":
@@ -384,7 +396,7 @@ public sealed class MainForm : Form
                                 {
                                     var lan = TailscaleHelper.CurrentLan();
                                     if (lan == null || Str("url") != $"http://{lan.Ip}:{config.Port}")
-                                        throw new InvalidOperationException("Kiểm tra kết nối Wi-Fi hoặc Ethernet.");
+                                        throw new InvalidOperationException(Loc.T("be.checkNetwork"));
                                     if (!server.Running) await server.StartAsync(config);
                                     server.EnableQuick(lan);
                                 }
@@ -406,7 +418,7 @@ public sealed class MainForm : Form
                     break;
             }
         }
-        catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223) { Toast("Đã hủy yêu cầu UAC."); }
+        catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223) { Toast(Loc.T("be.uacCancelled")); }
         catch (Exception ex) { Toast(ex.Message); }
     }
     protected override async void OnFormClosing(FormClosingEventArgs e)

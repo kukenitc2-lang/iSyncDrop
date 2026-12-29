@@ -21,7 +21,7 @@ public sealed class LocalApiServer(Action<string> consumed, Action<string> uploa
     public void EnableQuick(Lan lan)
     {
         if (!Running || lan != TailscaleHelper.CurrentLan())
-            throw new InvalidOperationException("Mạng đã thay đổi. Kiểm tra lại địa chỉ LAN.");
+            throw new InvalidOperationException(Loc.T("be.lanChanged"));
         quick = lan;
     }
 
@@ -139,14 +139,14 @@ public sealed class LocalApiServer(Action<string> consumed, Action<string> uploa
         if (req.HasFormContentType)
         {
             var form = await req.ReadFormAsync(ct);
-            if (form.Files.Count != 1) return Results.BadRequest("Gửi từng tệp.");
+            if (form.Files.Count != 1) return Results.BadRequest(Loc.T("be.sendOneFile"));
             file = form.Files[0];
         }
         string name = file?.FileName ?? Uri.UnescapeDataString(req.Headers["X-File-Name"].ToString());
-        if (!ValidName(name) || name.Length > 200) return Results.BadRequest("Tên tệp không hợp lệ.");
+        if (!ValidName(name) || name.Length > 200) return Results.BadRequest(Loc.T("be.invalidFileName"));
         if (req.HttpContext.Items.ContainsKey("quick") && !JobQueueManager.Supported(name) &&
             Path.GetExtension(name).ToLowerInvariant() is not (".jpg" or ".jpeg" or ".png" or ".heic" or ".webp" or ".gif" or ".m4v"))
-            return Results.BadRequest("Kết nối nhanh chỉ nhận ảnh và video.");
+            return Results.BadRequest(Loc.T("be.quickMediaOnly"));
         string temp = Path.Combine(inbox, Guid.NewGuid() + ".part");
         try
         {

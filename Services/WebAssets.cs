@@ -24,7 +24,7 @@ public static class WebAssets
         {
             var local = Path.Combine(AppContext.BaseDirectory, "wwwroot");
             if (File.Exists(Path.Combine(local, "index.html"))) return (local, "dev");
-            throw new InvalidOperationException("Thiếu tài nguyên giao diện iSyncDrop (wwwroot).");
+            throw new InvalidOperationException(Loc.T("be.missingAssets"));
         }
         var files = new List<(string Name, byte[] Data)>(names.Length);
         using var digest = new MemoryStream();
