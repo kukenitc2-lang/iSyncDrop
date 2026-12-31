@@ -16,6 +16,21 @@ Luồng: `@uiux/@data → @dev → @security+@tester (chéo) → @qa → @direct
 - [ ] **T-018** — RC: clone sạch Windows trắng + iPhone thật (LAN/Tailscale/QR/Shortcut/LocalSend interop) | Agent: @qa | Phụ thuộc: T-010 | AC: checklist RC ký duyệt — **chưa làm được trong máy dev, cần thiết bị thật**
 - [x] **T-017/T-019** — Public launch **DONE 31/12/2026**: repo đã public, tag annotated `v2.3.0`, release.yml tự sinh GitHub Release kèm `iSyncDrop.exe` + zip + `SHA256SUMS.txt`; CI xanh sau fix cài ffmpeg (`350e3f6`). Còn lại thủ công trên web GitHub: bật Discussions (Settings → Features) cho T-017. | Agent: @director
 
+### Phase 6 — Ứng dụng Android đồng hành (plan: `docs/ANDROID_PLAN.md`)
+
+- [ ] **T-020** — @qa: kiểm chứng liên thông Android sẵn có (LocalSend chính thức 2 chiều + QR/`phone.html` trên Chrome), ghi lỗi khác biệt Safari | Phụ thuộc: — | AC: checklist liên thông ký duyệt
+- [ ] **T-021** — @dev: dựng khung `android/` Kotlin/Compose + CI `android.yml`, chốt quyết định §6 của plan (`minSdk 26`) | Phụ thuộc: T-020 | AC: `./gradlew assembleDebug` xanh trên CI
+- [ ] **T-022** — @dev: kết nối PC (quét QR ML Kit / nhập tay, `/api/ping`, nhớ địa chỉ, Kết nối nhanh + `X-Secret-Key`) | Phụ thuộc: T-021 | AC: kết nối cả 2 chế độ trên máy thật
+- [ ] **T-023** — @dev+@tester: nhận & lưu thư viện qua MediaStore, `POST savedUrl` sau khi lưu thành công, chống trùng | Phụ thuộc: T-022 | AC: luồng nhận trọn vẹn PC ↔ Android, file chuyển Done ở PC
+- [ ] **T-024** — @dev: gửi lên PC (photo picker + Share sheet → `/api/upload` kèm tiến độ) | Phụ thuộc: T-022 | AC: cả 2 đường gửi đều vào Inbox của PC
+- [ ] **T-025** — @dev: tự nhận khi mở app (kiểm tra 5 giây ở tiền cảnh như iOS) | Phụ thuộc: T-023 | AC: phát hiện file mới ≤ 1 chu kỳ khi app mở
+- [ ] **T-026** — @uiux+@dev: hoàn thiện MVP (i18n VI/EN trước, quyền Android hiện đại, README Android) | Phụ thuộc: T-023, T-024 | AC: Checkpoint A1 đạt
+- [ ] **T-027** — @dev: dò thiết bị LocalSend trong app (multicast `224.0.0.167` + register 53317) | Phụ thuộc: T-026 | AC: thấy iSyncDrop/điện thoại khác trên LAN
+- [ ] **T-028** — @dev+@security: gửi HTTPS ghim fingerprint (HTTP chỉ LAN tin cậy + cảnh báo UI) | Phụ thuộc: T-027 | AC: gửi/nhận chéo với LocalSend chính thức
+- [ ] **T-029** — @dev: nhận trong app qua foreground service (khai báo Android 14+, PIN/trust như `LocalSendServer`) | Phụ thuộc: T-027 | AC: nhận khi khóa màn hình qua service có thông báo
+- [ ] **T-030** — @security: audit quyền/bảo mật app Android (cleartext LAN, Keystore, không tracking) | Phụ thuộc: T-027–T-029 | AC: 0 finding High
+- [ ] **T-031** — @dev+@qa: phát hành APK ký riêng (keystore ngoài git) + checksum trên GitHub Release, metadata F-Droid; Play khi đủ điều kiện | Phụ thuộc: T-026 (MVP) / T-030 (đầy đủ) | AC: người lạ cài từ Release dùng được theo README
+
 ## Doing
 
 _(trống)_
@@ -40,6 +55,7 @@ _(trống)_
 - [x] **T-010** — `.github/workflows/release.yml`: tag `v*` → EXE single-file + zip + SHA256SUMS + GitHub Release | @dev (chưa kích hoạt cho tới T-019)
 - [x] **T-011** — Dependabot nuget + github-actions hằng tuần | @dev
 - [x] **T-013** — Chốt ký số MVP: **unsigned** + checksum + hướng dẫn SmartScreen trong README/SECURITY; Azure Trusted Signing cân nhắc sau | @director
+- [x] **T-000b** — Lập plan Android đồng hành (`docs/ANDROID_PLAN.md`: nền API sẵn có, Kotlin/Compose, Phase A0–A3 thẻ T-020…T-031) + cập nhật ROADMAP; chưa code | @director lập trực tiếp (31/12/2026)
 
 ## Bàn giao
 
