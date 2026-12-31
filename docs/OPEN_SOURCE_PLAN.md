@@ -1,7 +1,7 @@
 # Plan nâng cấp iSyncDrop thành dự án mã nguồn mở trên GitHub
 
 **Ngày lập:** 31/12/2026 · **Phạm vi:** chỉ lập plan — chưa sửa code tính năng, chưa commit/push.
-**Board điều phối:** `.opencode/tasks/BOARD.md` (thẻ T-001…T-019, luồng `@uiux/@data → @dev → @security+@tester → @qa → @director` đóng thẻ).
+**Board điều phối:** `docs/PROJECT_BOARD.md` (thẻ T-001…T-019, luồng `@uiux/@data → @dev → @security+@tester → @qa → @director` đóng thẻ).
 
 ## 1. Tóm tắt mục tiêu
 

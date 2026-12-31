@@ -1,6 +1,6 @@
 # Lộ trình phát triển · Roadmap
 
-Định hướng công khai của iSyncDrop — thứ tự có thể thay đổi theo đóng góp của cộng đồng (xem [board điều phối](../.opencode/tasks/BOARD.md) cho chi tiết từng thẻ việc).
+Định hướng công khai của iSyncDrop — thứ tự có thể thay đổi theo đóng góp của cộng đồng (xem [board điều phối](PROJECT_BOARD.md) cho chi tiết từng thẻ việc).
 
 ## Đã phát hành
 

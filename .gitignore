@@ -8,6 +8,9 @@ config.json
 dist/
 .zwork/
 
+# Thư mục điều phối agent nội bộ — không thuộc repo public
+.opencode/
+
 # Chứng chỉ / khóa ký — tuyệt đối không commit (ShellExtension tự tạo cert ở obj/msix-cert/)
 *.pfx
 *.cer
