@@ -1,6 +1,6 @@
 # Kế hoạch phát triển ứng dụng Android đồng hành · Android companion plan
 
-**Trạng thái:** Đã lập plan ngày 31/12/2026 — **chưa bắt đầu code** (các thẻ việc ở Phase A0–A3 đều ở Backlog trong [`PROJECT_BOARD.md`](PROJECT_BOARD.md)).
+**Trạng thái:** Lập plan ngày 31/12/2026; **MVP Phase A1 đã có code** trong thư mục [`android/`](../android/) (Kotlin/Compose: kết nối QR/IP, nhận video lưu MediaStore, gửi lên PC qua photo picker + Share sheet, tự kiểm tra 5 giây ở tiền cảnh) — đã build `assembleDebug` + unit test pass ở máy dev, đang chờ CI GitHub (`android.yml`) và nghiệm thu trên **máy Android thật** (T-020/T-023–T-026 ở Review). Phase A2/A3 vẫn ở Backlog trong [`PROJECT_BOARD.md`](PROJECT_BOARD.md).
 **Mục tiêu:** Cho điện thoại Android một app đồng hành ngang tầm app iOS hiện có: nhận video từ PC về thư viện, gửi ảnh/video lên PC, và xa hơn là giao tiếp trực tiếp bằng giao thức LocalSend — trong khi **không phá vỡ** bản Windows/iOS hiện hành.
 
 ## 1. Vì sao làm được ngay: nền tảng sẵn có

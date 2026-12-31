@@ -10,7 +10,7 @@
 
 ## Hướng tiếp theo
 
-1. **Ứng dụng Android đồng hành (đang lập plan)** — app Kotlin cho Android ngang tầm app iOS: quét QR, nhận video về thư viện, gửi ảnh/video lên PC, tiến tới nói chuyện LocalSend trực tiếp trong app. Chi tiết: [docs/ANDROID_PLAN.md](ANDROID_PLAN.md) (thẻ T-020…T-031 trong board). Android hiện dùng được ngay qua LocalSend chính thức và trang QR trên Chrome.
+1. **Ứng dụng Android đồng hành (MVP đã có code, chờ test máy thật)** — app Kotlin/Compose trong `android/`: quét QR, nhận video về thư viện, gửi ảnh/video lên PC, tự kiểm tra file mới; tiến tới nói chuyện LocalSend trực tiếp trong app (Phase A2). Chi tiết: [docs/ANDROID_PLAN.md](ANDROID_PLAN.md) (thẻ T-020…T-031 trong board). Android hiện dùng được ngay qua LocalSend chính thức và trang QR trên Chrome.
 2. **Giảm rào cản người mới** — onboarding lần đầu chạy trong app, tách tài liệu EN/VI gọn hơn, thêm GIF/screenshot cho các luồng QR và Shortcuts.
 3. **Bảo mật & ký số** — đánh giá DPAPI cho Secret Key; phát hành EXE có chữ ký (Azure Trusted Signing) khi cộng đồng đủ lớn để hết cảnh báo SmartScreen.
 4. **Hoàn thiện nhận/gửi đa nền tảng** — test liên thông LocalSend thật với iPhone/Android/Windows cho mọi chế độ (duyệt, tin cậy, PIN) — thẻ T-018/T-020; cải tiến app iOS trong `iOS/`.
