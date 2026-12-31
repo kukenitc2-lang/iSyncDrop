@@ -91,7 +91,7 @@ static NSString *failure(NSHTTPURLResponse *r,NSError *err){
     address.textColor=UIColor.whiteColor;address.font=[UIFont systemFontOfSize:17 weight:0.2];
     address.keyboardType=3;address.keyboardAppearance=1;address.autocapitalizationType=0;address.autocorrectionType=1;
     address.textAlignment=1;address.returnKeyType=9;address.layer.cornerRadius=14;
-    address.placeholder=@"192.168.1.147:5050";
+    address.placeholder=@"192.168.1.10:5050";
     address.text=[NSUserDefaults.standardUserDefaults stringForKey:@"PC"];
     [address addTarget:self action:@selector(inspectPC) forControlEvents:1<<19];
     [page addSubview:address];
@@ -161,7 +161,7 @@ static NSString *failure(NSHTTPURLResponse *r,NSError *err){
     if(busy)return;
     [self.view endEditing:YES];
     base=endpoint(address.text);
-    if(!base){[self fail:@"Nhập IPv4 nội bộ kèm cổng, ví dụ 192.168.1.147:5050."];return;}
+    if(!base){[self fail:@"Nhập IPv4 nội bộ kèm cổng, ví dụ 192.168.1.10:5050."];return;}
     autoBatch=automatic.isOn;
     [self lockControls:YES];
     status.textColor=rgb(0xb8cdf3);

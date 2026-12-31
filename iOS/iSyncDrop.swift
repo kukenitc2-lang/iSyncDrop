@@ -91,7 +91,7 @@ final class Receiver: ObservableObject {
     func sync(receive: Bool, foregroundOnly: Bool = false) async {
         guard !busy else { return }
         guard let pc = Self.verified(address) else {
-            error = "Nhập IP nội bộ kèm cổng, ví dụ 192.168.1.147:5050."
+            error = "Nhập IP nội bộ kèm cổng, ví dụ 192.168.1.10:5050."
             automatic = false
             return
         }
@@ -154,7 +154,7 @@ struct ReceiverView: View {
                     }.font(.title)
                     VStack(alignment: .leading, spacing: 14) {
                         Label("Máy tính của bạn", systemImage: "desktopcomputer").font(.headline)
-                        TextField("192.168.1.147:5050", text: $model.address)
+                        TextField("192.168.1.10:5050", text: $model.address)
                             .keyboardType(.URL).autocorrectionDisabled().textInputAutocapitalization(.never)
                             .textFieldStyle(.roundedBorder).focused($typing).disabled(model.busy || model.automatic)
                         Button("Kiểm tra kết nối") {
