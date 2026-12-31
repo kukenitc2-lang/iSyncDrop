@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iSyncDrop talks to a PC on the user's own LAN/Tailscale.
+     The companion HTTP API is plain HTTP on that trusted local network
+     (same trust model as the iOS app and phone web page); the LocalSend
+     protocol used in Phase A2 pins HTTPS fingerprints separately.
+     Never expose this app/server to untrusted networks. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>
