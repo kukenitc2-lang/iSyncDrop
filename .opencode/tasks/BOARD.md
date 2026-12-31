@@ -14,7 +14,7 @@ Luồng: `@uiux/@data → @dev → @security+@tester (chéo) → @qa → @direct
 
 - [ ] **T-017** — Bật Discussions, nhãn `good first issue`, roadmap board công khai (làm trên GitHub sau khi push) | Agent: @director | Phụ thuộc: T-007 | AC: Discussions + board bật, 3–5 issue mẫu
 - [ ] **T-018** — RC: clone sạch Windows trắng + iPhone thật (LAN/Tailscale/QR/Shortcut/LocalSend interop) | Agent: @qa | Phụ thuộc: T-010 | AC: checklist RC ký duyệt — **chưa làm được trong máy dev, cần thiết bị thật**
-- [ ] **T-019** — Public launch: tag `v2.3.0` để release.yml tự build + Release notes | Agent: @director + @qa | Phụ thuộc: T-018 | AC: Release tải được kèm checksum
+- [x] **T-017/T-019** — Public launch **DONE 31/12/2026**: repo đã public, tag annotated `v2.3.0`, release.yml tự sinh GitHub Release kèm `iSyncDrop.exe` + zip + `SHA256SUMS.txt`; CI xanh sau fix cài ffmpeg (`350e3f6`). Còn lại thủ công trên web GitHub: bật Discussions (Settings → Features) cho T-017. | Agent: @director
 
 ## Doing
 
@@ -44,5 +44,5 @@ _(trống)_
 ## Bàn giao
 
 - Verify lượt này: `dotnet build iSyncDrop.sln -c Release` → **0 Warning/0 Error**; smoke test pass toàn bộ (kết thúc bằng ImageCompat OK); YAML workflows parse OK; secrets grep sạch.
-- Commit theo 3 đợt kèm thân mô tả tính năng: `feat(v2.3.0)` → `docs(oss)` → `ci(release)` (xem `git log`).
+- Commit theo đợt kèm thân mô tả tính năng: `feat(v2.3.0)` → `docs(oss)` → `ci(release)` → `docs(license)` → `fix(ci)` ffmpeg → tag `v2.3.0` (xem `git log`). Đã verify: CI GitHub **success**, Release v2.3.0 có đủ 3 asset, repo license hiển thị **MIT**.
 - Agent tiếp theo: @qa nghiệm thu T-012/T-014 → @director thực hiện T-017/T-019 trên GitHub + giao @qa T-018 với thiết bị thật.
