@@ -473,6 +473,7 @@ public sealed class MainForm : Form
                 RememberPeer(verified);
                 if (library.Selected != null && library.Selected.Fingerprint.Equals(verified.Fingerprint, StringComparison.OrdinalIgnoreCase) && library.Selected != verified)
                     library.Choose(verified, library.Auto);
+                foreach (var sendItem in items) library.RecordDelivered(sendItem.Path, verified);
                 Ui(() => { Devices(); Toast(Loc.T("be.quickSent", items.Length, verified.Alias)); });
             }
         }

@@ -4,6 +4,10 @@
 
 ## [Unreleased]
 
+### Đã sửa (Fixed)
+
+- Gửi nhanh bằng kéo-thả / SendTo / mở file từ Explorer không ghi lịch sử gửi: các lượt gửi này đi qua `UploadBatch` thay vì hàng đợi thư viện nên thiếu Receipt và không chuyển file sang Done. Nay `RunQuickSendAsync` gọi `MediaLibrary.RecordDelivered` sau khi gửi thành công — file đã thuộc thư viện được ghi lịch sử (thiết bị + thời điểm) và chuyển sang Done như gửi bằng nút Gửi; file kéo từ ngoài thư viện không bị đưa vào thư viện.
+
 ## [2.3.0] — 2026-12-31
 
 ### Tính năng mới (New features)

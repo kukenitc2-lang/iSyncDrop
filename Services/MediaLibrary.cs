@@ -216,6 +216,39 @@ public sealed class MediaLibrary : IAsyncDisposable
             if (!item.Thumb) previews.Writer.TryWrite(item.Id);
         }
     }
+    /// Ghi lịch sử cho các lượt gửi đi tắt ngoài hàng đợi thư viện (kéo-thả gửi nhanh,
+    /// SendTo, mở file từ Explorer): UploadBatch ở MainForm gửi thẳng qua LocalSendClient
+    /// nên nếu không gọi hàm này, file đã nằm trong thư viện sẽ không có Receipt và
+    /// không chuyển sang Done dù lượt gửi thành công. File không thuộc thư viện
+    /// (kéo từ nơi khác ngoài Outbox/Done) được bỏ qua — lịch sử chỉ gắn với media đã quản lý.
+    public bool RecordDelivered(string path, Peer peer)
+    {
+        lock (gate)
+        {
+            var item = items.Values.FirstOrDefault(i => i.Path.Equals(path, StringComparison.OrdinalIgnoreCase));
+            if (item == null) return false;
+            var sent = item with
+            {
+                State = "sent",
+                Message = null,
+                History = [.. item.History, new Receipt(peer.Alias, peer.Fingerprint, DateTimeOffset.UtcNow)]
+            };
+            Save(sent);
+            if (!sent.Archived)
+            {
+                try
+                {
+                    var target = Path.Combine(config.Done, item.Name);
+                    if (File.Exists(target)) target = Path.Combine(config.Done, item.Id + "_" + item.Name);
+                    File.Move(item.Path, target);
+                    Save(sent with { Path = target, Archived = true });
+                }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
+            return true;
+        }
+    }
     string Preview(string id) => Path.Combine(Thumbs, id + ".jpg");
     async Task Generate()
     {

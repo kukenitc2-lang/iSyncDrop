@@ -559,6 +559,10 @@ static class Smoke
                 Check(store.Reconnect([phone with { Protocol="https" }])==null,"reconnect requires same protocol");
                 var back=store.Reconnect([moved]);
                 Check(back==moved && store.Selected==moved && store.Known.Any(k=>k.Fingerprint==moved.Fingerprint && k.Ip=="10.9.8.7"),"reconnect remembered device by fingerprint");
+                var quickId=store.All.First(i=>i.Id!=key).Id;
+                var quickBefore=store.Get(quickId).History.Length;
+                Check(store.RecordDelivered(store.Get(quickId).Path,phone) && store.Get(quickId).History.Length==quickBefore+1 && store.Get(quickId).State=="sent","quick send records history");
+                Check(!store.RecordDelivered(Path.Combine(root,"outside-library.mp4"),phone),"unknown quick file ignored");
             }
             using (var db = new Microsoft.Data.Sqlite.SqliteConnection(new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder { DataSource = Path.Combine(root, "library.db"), Pooling = false }.ToString()))
             {
