@@ -1,0 +1,18 @@
+cff-version: 1.2.0
+message: "If you use iSyncDrop in your work, please cite it as below."
+title: "iSyncDrop"
+abstract: "Portable Windows app for sending and receiving videos and files between a PC and an iPhone (or any LocalSend device) over LAN/Tailscale — video library, iOS-ready conversion, QR/Shortcuts receive flow, fully offline single-file EXE in 10 languages."
+authors:
+  - name: "HYDB"
+version: 2.3.0
+date-released: 2026-12-31
+license: MIT
+repository-code: "https://github.com/kukenitc2-lang/iSyncDrop"
+url: "https://github.com/kukenitc2-lang/iSyncDrop/releases/latest"
+keywords:
+  - localsend
+  - iphone
+  - windows
+  - video-transfer
+  - winforms
+  - webview2

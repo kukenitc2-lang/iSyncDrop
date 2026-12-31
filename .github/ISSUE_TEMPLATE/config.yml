@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Câu hỏi thường gặp & khắc phục sự cố (FAQ)
+    url: https://github.com/kukenitc2-lang/iSyncDrop/blob/main/docs/FAQ.md
+    about: Kiểm tra tại đây trước khi báo lỗi — đa số trường hợp WebView2/ffmpeg/Firewall đều có sẵn cách xử lý.
+  - name: English guide
+    url: https://github.com/kukenitc2-lang/iSyncDrop/blob/main/docs/en/README.md
+    about: Short English quick-start for download, build and first transfer.
