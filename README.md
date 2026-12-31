@@ -1,5 +1,11 @@
 # iSyncDrop · by HYDB
 
+[![CI](https://github.com/kukenitc2-lang/iSyncDrop/actions/workflows/ci.yml/badge.svg)](https://github.com/kukenitc2-lang/iSyncDrop/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Latest release](https://img.shields.io/github/v/release/kukenitc2-lang/iSyncDrop)](https://github.com/kukenitc2-lang/iSyncDrop/releases/latest)
+
+> **English:** iSyncDrop is a portable Windows app (single EXE, no install) to send and receive videos/files between your PC and iPhone/Android via [LocalSend](https://localsend.org) on LAN/Tailscale — with a video library, iOS-ready H.264 conversion (ffmpeg), QR/Shortcuts receive flow, a Windows *Send to* shortcut and Explorer context menu. Ten UI languages included. Downloads: [Releases](https://github.com/kukenitc2-lang/iSyncDrop/releases/latest) · Contributing: [CONTRIBUTING.md](CONTRIBUTING.md) · Changelog: [CHANGELOG.md](CHANGELOG.md) · Security: [SECURITY.md](SECURITY.md)
+
 **iSyncDrop** là ứng dụng Windows giúp gửi – nhận video giữa PC với iPhone (hoặc thiết bị khác chạy LocalSend) trong cùng mạng LAN/Tailscale, quản lý thư viện video, chuyển đổi video cho iOS và nhận video từ iPhone về Ảnh qua mã QR hoặc Phím tắt.
 
 ![Giao diện Thư viện iSyncDrop](docs/screenshots/main.png)
@@ -162,4 +168,12 @@ Kiểm thử dùng thư mục tạm, Kestrel trên loopback và mô phỏng thao
 
 ---
 
-Tác giả: **HYDB** · Mã nguồn: https://github.com/kukenitc2-lang/iSyncDrop
+## Giấy phép & đóng góp
+
+- Mã nguồn phát hành theo **giấy phép MIT** — xem [LICENSE](LICENSE) và thông tin thư viện bên thứ ba trong [NOTICE](NOTICE). `ffmpeg` không đóng kèm (người dùng tự đặt cạnh EXE nếu cần chuyển đổi video).
+- Muốn đóng góp: đọc [CONTRIBUTING.md](CONTRIBUTING.md) (cách build/test, quy ước commit). Lịch sử thay đổi tại [CHANGELOG.md](CHANGELOG.md). Báo cáo lỗ hổng bảo mật theo [SECURITY.md](SECURITY.md) — không mở issue công khai cho lỗ hổng.
+- EXE phát hành chưa ký số: đối chiếu `SHA256SUMS.txt` trong Release trước khi chọn *More info → Run anyway* qua SmartScreen.
+
+---
+
+Tác giả: **HYDB** · Mã nguồn: https://github.com/kukenitc2-lang/iSyncDrop · Giấy phép: MIT

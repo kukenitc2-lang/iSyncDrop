@@ -1,0 +1,25 @@
+iSyncDrop — Third-Party Notices
+================================
+
+iSyncDrop itself is MIT licensed (see LICENSE). The components below are
+bundled or referenced under their own terms:
+
+- QRCoder 1.8.0 (NuGet) — MIT License. https://github.com/codebude/QRCoder
+- Microsoft.Data.Sqlite 9.0.16 (NuGet) — MIT License (Microsoft). It bundles
+  e_sqlite3 / SQLite, which is public domain. https://www.sqlite.org
+- Microsoft.Web.WebView2 SDK 1.0.4191.47 — Microsoft WebView2 Runtime is a
+  separate Microsoft Evergreen redistributable installed on the user's PC
+  (Windows 11 ships with it); not covered by this repo's MIT license.
+- Lucide icons (wwwroot/vendor/lucide.min.js, vendored locally) — ISC License.
+  https://lucide.dev
+- .NET 8 / ASP.NET Core — MIT License (Microsoft); shipped inside the
+  self-contained single-file build via NuGet restore.
+- ffmpeg / ffprobe are NOT bundled with iSyncDrop. Users may place their own
+  ffmpeg build next to iSyncDrop.exe or in PATH; those binaries remain under
+  their own licenses (LGPL/GPL depending on build) and are not covered by MIT.
+- LocalSend protocol — iSyncDrop implements the open protocol documented at
+  https://github.com/localsend/protocol for interoperability.
+
+The Explorer context-menu MSIX (ShellExtension/) is built with a locally
+generated self-signed certificate (CN=HYDB) created by build-msix.ps1 into
+obj/msix-cert/ — it is never committed to this repository.

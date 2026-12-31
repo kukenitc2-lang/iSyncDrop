@@ -1,0 +1,16 @@
+* text=auto eol=lf
+
+*.cs text eol=crlf
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+*.ico binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.zip binary
+*.ipa binary
+*.msix binary
+*.exe binary
+*.dll binary

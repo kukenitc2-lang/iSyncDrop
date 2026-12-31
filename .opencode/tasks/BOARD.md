@@ -1,0 +1,48 @@
+# BOARD — iSyncDrop · Nâng cấp lên GitHub Open Source
+
+Plan chi tiết: `docs/OPEN_SOURCE_PLAN.md` · Giấy phép: **MIT** (user chốt 31/12/2026) · Ký số: unsigned MVP + checksum (T-013)
+Luồng: `@uiux/@data → @dev → @security+@tester (chéo) → @qa → @director đóng thẻ`
+
+## Backlog
+
+### Phase 4 — Người mới & tài liệu (tiếp theo sau khi có người dùng thật)
+
+- [ ] **T-015** — Onboarding first-run + FAQ WebView2/ffmpeg/Firewall/DHCP | Agent: @uiux + @dev | Phụ thuộc: T-006 (đã có tóm tắt EN ở README) | AC: luồng gửi đầu tiên không cần đọc README dài
+- [ ] **T-016** — Tách docs: `docs/vi/huong-dan.md` chi tiết + `docs/en/README.md` (hiện bản EN rút gọn nằm ở đầu README) | Agent: @dev | AC: link hoạt động, không mất nội dung cũ
+
+### Phase 5 — Phát hành cộng đồng
+
+- [ ] **T-017** — Bật Discussions, nhãn `good first issue`, roadmap board công khai (làm trên GitHub sau khi push) | Agent: @director | Phụ thuộc: T-007 | AC: Discussions + board bật, 3–5 issue mẫu
+- [ ] **T-018** — RC: clone sạch Windows trắng + iPhone thật (LAN/Tailscale/QR/Shortcut/LocalSend interop) | Agent: @qa | Phụ thuộc: T-010 | AC: checklist RC ký duyệt — **chưa làm được trong máy dev, cần thiết bị thật**
+- [ ] **T-019** — Public launch: tag `v2.3.0` để release.yml tự build + Release notes | Agent: @director + @qa | Phụ thuộc: T-018 | AC: Release tải được kèm checksum
+
+## Doing
+
+_(trống)_
+
+## Review
+
+- [ ] **T-012** — Review bảo mật lõi: QR không khoá chỉ theo phiên + chỉ LAN, HTTP khoá rõ trên LAN tin cậy, LocalSendServer chống path traversal/PIN lockout (đã có smoke test), named-pipe SendTo chỉ cùng máy. Đã ghi mô hình tin cậy vào `SECURITY.md`; phần DPAPI cho SecretKey để sau nếu cộng đồng cần | Agent: @security (tự rà soát lượt đầu) → chờ @qa duyệt | AC bổ sung: không còn finding High
+- [ ] **T-014** — Cổng i18n: CI chạy smoke test (vốn báo thiếu khoá/placeholder khi dịch thiếu) trên mọi PR | Agent: @tester → chờ @qa duyệt | AC: CI fail khi thiếu khoá dịch
+
+## Done
+
+- [x] **T-000** — Lập plan (`docs/OPEN_SOURCE_PLAN.md`) | @director (fallback: lỗi model anthropic/claude-sonnet-4-5, lập trực tiếp)
+- [x] **T-001** — Đóng băng v2.3.0: dồn working tree thành commit tính năng kèm mô tả tính năng (xem `git log`) | @dev — `dotnet build -c Release` 0 warning sau sửa `ImageCompat`
+- [x] **T-002** — Audit tính năng mới: PIN lockout 5 lần/5 phút (429), max 8 GiB/file + 200 file/session, session TTL 2h, xác minh fingerprint bằng callback TLS, từ chối path traversal (có test), cert MSIX tự tạo ở `obj/` không vào git | @security lượt đầu (chi tiết trong commit `feat(v2.3.0)`)
+- [x] **T-003** — Secrets scan: không thấy private key/password cứng/api key trong mã nguồn; `git ls-files` không có `.pfx/.cer/config.json` đã tracked | @security+@tester
+- [x] **T-004** — Smoke test tính năng mới pass: LocalSendServer/InboxStore/SendToHelper/ImageCompat (lệnh: `dotnet run -c Release --project Tests/Smoke.csproj`) | @tester
+- [x] **T-005** — `LICENSE` MIT + `NOTICE` + `PackageLicenseExpression=MIT`/`RepositoryUrl` trong csproj | @dev
+- [x] **T-006** — README: badge CI/license/release + tóm tắt EN + mục Giấy phép/đóng góp | @uiux+@dev
+- [x] **T-007** — `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`, `CHANGELOG.md` (2.3.0/2.2.0/2.1.0), issue/PR templates | @dev
+- [x] **T-008** — `.editorconfig`, `.gitattributes` (CRLF cho cs/ps1/bat), `iSyncDrop.sln` (app + Tests; ShellExtension C build riêng) | @dev
+- [x] **T-009** — `.github/workflows/ci.yml`: build + vulnerable check + smoke + publish single-file artifact | @dev (YAML đã validate; cần xanh trên GitHub sau push)
+- [x] **T-010** — `.github/workflows/release.yml`: tag `v*` → EXE single-file + zip + SHA256SUMS + GitHub Release | @dev (chưa kích hoạt cho tới T-019)
+- [x] **T-011** — Dependabot nuget + github-actions hằng tuần | @dev
+- [x] **T-013** — Chốt ký số MVP: **unsigned** + checksum + hướng dẫn SmartScreen trong README/SECURITY; Azure Trusted Signing cân nhắc sau | @director
+
+## Bàn giao
+
+- Verify lượt này: `dotnet build iSyncDrop.sln -c Release` → **0 Warning/0 Error**; smoke test pass toàn bộ (kết thúc bằng ImageCompat OK); YAML workflows parse OK; secrets grep sạch.
+- Commit theo 3 đợt kèm thân mô tả tính năng: `feat(v2.3.0)` → `docs(oss)` → `ci(release)` (xem `git log`).
+- Agent tiếp theo: @qa nghiệm thu T-012/T-014 → @director thực hiện T-017/T-019 trên GitHub + giao @qa T-018 với thiết bị thật.
