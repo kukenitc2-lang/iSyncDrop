@@ -1,0 +1,25 @@
+# Cấu hình này quyết định cách GitHub tự sinh Release Notes
+# (workflow release.yml dùng generate_release_notes: true).
+changelog:
+  exclude:
+    labels:
+      - ignore-for-release
+  categories:
+    - title: "Tính năng mới (Features)"
+      labels:
+        - enhancement
+        - feature
+    - title: "Sửa lỗi (Bug fixes)"
+      labels:
+        - bug
+        - fix
+    - title: "Tài liệu & đóng góp (Docs & community)"
+      labels:
+        - documentation
+    - title: "Hạ tầng (CI / Dependencies)"
+      labels:
+        - dependencies
+        - ci
+    - title: "Khác (Other changes)"
+      labels:
+        - "*"
