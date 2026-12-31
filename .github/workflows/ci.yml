@@ -26,6 +26,11 @@ jobs:
       - name: Build (Release)
         run: dotnet build iSyncDrop.csproj -c Release --no-restore
 
+      # Smoke test dùng ffmpeg để tạo fixture video/JPEG (Tests/Program.cs) —
+      # runner GitHub không cài sẵn ffmpeg nên phải cài tại đây.
+      - name: Install ffmpeg
+        run: choco install ffmpeg --no-progress -y
+
       - name: Smoke tests (non-UI)
         run: dotnet run -c Release --project Tests/Smoke.csproj
 
