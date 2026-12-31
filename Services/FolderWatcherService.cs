@@ -9,6 +9,7 @@ public sealed class FolderWatcherService : IDisposable
         var token = stop.Token;
         var seen = Scan(path);
         var pending = new Dictionary<string, (long, DateTime)>(StringComparer.OrdinalIgnoreCase);
+        string? lastError = null;
         _ = Task.Run(async () =>
         {
             using var timer = new PeriodicTimer(TimeSpan.FromSeconds(2));
@@ -17,6 +18,7 @@ public sealed class FolderWatcherService : IDisposable
                 try
                 {
                     var now = Scan(path);
+                    lastError = null;
                     seen.IntersectWith(now);
                     foreach (var file in now.Except(seen, StringComparer.OrdinalIgnoreCase).ToList())
                     {
@@ -32,7 +34,10 @@ public sealed class FolderWatcherService : IDisposable
                         seen.Add(file);
                     }
                 }
-                catch (Exception ex) { warn(ex.Message); }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    if (ex.Message != lastError) { lastError = ex.Message; warn(ex.Message); }
+                }
             }
         }, token);
     }

@@ -249,7 +249,7 @@ public sealed class MediaLibrary : IAsyncDisposable
             var device = Selected ?? throw new InvalidOperationException(Loc.T("be.chooseDeviceFirst"));
             var item = items[id];
             if (active.ContainsKey(id)) return;
-            if (!repeat && item.History.Any(r => r.Fingerprint == device.Fingerprint)) throw new InvalidOperationException(Loc.T("be.alreadySent"));
+            if (!repeat && item.History.Any(r => r.Fingerprint.Equals(device.Fingerprint, StringComparison.OrdinalIgnoreCase))) throw new InvalidOperationException(Loc.T("be.alreadySent"));
             if (item.Missing) throw new IOException(Loc.T("be.missingOnPc"));
             var cancel = CancellationTokenSource.CreateLinkedTokenSource(stop.Token);
             Save(item with { State = "queued", Message = device.Alias });
@@ -276,26 +276,43 @@ public sealed class MediaLibrary : IAsyncDisposable
                 lock (gate) Save(items[id] with { State = "waiting", Message = peer.Alias });
                 var clock = new System.Diagnostics.Stopwatch();
                 long last = 0;
-                using (var stream = new FileStream(info.FullName, FileMode.Open, FileAccess.Read, FileShare.Read, 131072, true))
+                Peer activePeer = peer;
+                for (int attempt = 0; ; attempt++)
                 {
-                    await client.Upload(peer, item.Name, stream, pin, bytes =>
+                    try
                     {
-                        if (!started)
+                        using var stream = new FileStream(info.FullName, FileMode.Open, FileAccess.Read, FileShare.Read, 131072, true);
+                        activePeer = await client.Upload(activePeer, item.Name, stream, pin, bytes =>
                         {
-                            started = true; clock.Start();
-                            lock (gate) Save(items[id] with { State = "sending", Message = peer.Alias });
-                        }
-                        if (bytes < item.Bytes && clock.ElapsedMilliseconds - last < 250) return;
-                        last = clock.ElapsedMilliseconds;
-                        double speed = bytes / Math.Max(0.01, clock.Elapsed.TotalSeconds);
-                        Progress?.Invoke(new { type = "transfer", id, percent = (int)(100d * bytes / item.Bytes), mbps = Math.Round(speed / 1048576, 1), eta = (int)((item.Bytes - bytes) / Math.Max(speed, 1)) });
-                    }, cancel.Token);
-                    accepted = true;
+                            if (!started)
+                            {
+                                started = true; clock.Start();
+                                lock (gate) Save(items[id] with { State = "sending", Message = activePeer.Alias });
+                            }
+                            if (bytes < item.Bytes && clock.ElapsedMilliseconds - last < 250) return;
+                            last = clock.ElapsedMilliseconds;
+                            double speed = bytes / Math.Max(0.01, clock.Elapsed.TotalSeconds);
+                            Progress?.Invoke(new { type = "transfer", id, percent = (int)(100d * bytes / item.Bytes), mbps = Math.Round(speed / 1048576, 1), eta = (int)((item.Bytes - bytes) / Math.Max(speed, 1)) });
+                        }, cancel.Token);
+                        accepted = true;
+                        break;
+                    }
+                    catch (IOException ex) when (!started && attempt < 2 && ex.Message == Loc.T("be.busy"))
+                    {
+                        await Task.Delay(1500, cancel.Token);
+                    }
                 }
                 lock (gate)
                 {
+                    if (Selected != null && Selected.Fingerprint.Equals(activePeer.Fingerprint, StringComparison.OrdinalIgnoreCase) && Selected != activePeer)
+                    {
+                        Selected = activePeer;
+                        Write("peer", activePeer);
+                        known[activePeer.Fingerprint] = activePeer with { Seen = DateTimeOffset.UtcNow };
+                        SaveKnown();
+                    }
                     var current = items[id];
-                    var sent = current with { State = "sent", Message = null, History = [.. current.History, new Receipt(peer.Alias, peer.Fingerprint, DateTimeOffset.UtcNow)] };
+                    var sent = current with { State = "sent", Message = null, History = [.. current.History, new Receipt(activePeer.Alias, activePeer.Fingerprint, DateTimeOffset.UtcNow)] };
                     Save(sent);
                     if (!sent.Archived)
                     {
@@ -305,7 +322,7 @@ public sealed class MediaLibrary : IAsyncDisposable
                         Save(sent with { Path = target, Archived = true });
                     }
                 }
-                Delivered?.Invoke(item.Path, peer.Alias);
+                Delivered?.Invoke(item.Path, activePeer.Alias);
             }
             catch (Exception ex)
             {

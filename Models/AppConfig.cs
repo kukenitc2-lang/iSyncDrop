@@ -20,15 +20,25 @@ public sealed record AppConfig
     public string HotFolder { get; init; } = Default("HotFolder");
     public bool Watch { get; init; }
     public bool Startup { get; init; }
+    public bool SendTo { get; init; }
     public string Language { get; init; } = Loc.DefaultLanguage;
+    public string ReceiveMode { get; init; } = "ask";
+    public string ReceivePin { get; init; } = "";
+
+    public static bool ValidReceiveMode(string? mode) => mode is "ask" or "trusted" or "auto" or "off";
 
     public static AppConfig Load()
     {
         var path = File.Exists(FilePath) ? FilePath : File.Exists(LegacyPath) ? LegacyPath : null;
         if (path == null) return new();
         var config = JsonSerializer.Deserialize<AppConfig>(File.ReadAllText(path), Json) ?? throw new InvalidDataException(Loc.T("be.configEmpty"));
-        // Older configs have no language field; unknown values fall back to Vietnamese.
-        return Loc.Supported(config.Language) ? config : config with { Language = Loc.DefaultLanguage };
+        // Older configs have no language/receive fields; unknown values fall back safely.
+        return config with
+        {
+            Language = Loc.Supported(config.Language) ? config.Language : Loc.DefaultLanguage,
+            ReceiveMode = ValidReceiveMode(config.ReceiveMode) ? config.ReceiveMode : "ask",
+            ReceivePin = config.ReceivePin ?? ""
+        };
     }
     public void Validate()
     {
@@ -39,6 +49,9 @@ public sealed record AppConfig
             || paths.Select(p => Path.TrimEndingDirectorySeparator(Path.GetFullPath(p))).Distinct(StringComparer.OrdinalIgnoreCase).Count() != 4)
             throw new ArgumentException(Loc.T("be.configFolders"));
         if (!Loc.Supported(Language)) throw new ArgumentException(Loc.T("be.configLanguage"));
+        if (!ValidReceiveMode(ReceiveMode)) throw new ArgumentException(Loc.T("be.invalidReceiveMode"));
+        if (ReceivePin.Length > 12 || ReceivePin.Any(c => c < 33 || c > 126))
+            throw new ArgumentException(Loc.T("be.invalidReceivePin"));
         foreach (var p in paths) Directory.CreateDirectory(p);
     }
     public void Save()

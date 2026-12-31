@@ -1,0 +1,4 @@
+LIBRARY iSyncDropMenu
+EXPORTS
+    DllCanUnloadNow PRIVATE
+    DllGetClassObject PRIVATE

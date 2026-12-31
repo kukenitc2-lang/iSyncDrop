@@ -85,14 +85,14 @@ function renderPaths(){
 $('settings').onclick=()=>{
  if(!config)return;
  buildLanguageOptions();
- for(const [key,value] of Object.entries(config))$(key)[typeof value==='boolean'?'checked':'value']=value;
+ for(const [key,value] of Object.entries(config)){const el=$(key);if(el)el[typeof value==='boolean'?'checked':'value']=value}
  $('port').oninput();$('drawer').showModal();send('refresh');
 };
 $('close').onclick=()=>$('drawer').close();
 $('form').onsubmit=e=>{
  e.preventDefault();
  const next={...config};
- for(const k of Object.keys(next))next[k]=typeof config[k]==='boolean'?$(k).checked:$(k).value;
+ for(const k of Object.keys(next)){const el=$(k);if(el)next[k]=typeof config[k]==='boolean'?el.checked:el.value}
  next.port=Number(next.port);
  send('save_config',{config:next});
 };

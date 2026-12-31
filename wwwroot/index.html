@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>iSyncDrop · by HYDB</title>
-<link rel="stylesheet" href="styles.css?v=2.2">
-<script defer src="i18n.js?v=2.2"></script>
-<script defer src="vendor/lucide.min.js?v=2.2"></script>
-<script defer src="app.js?v=2.2"></script>
-<script defer src="library.js?v=2.2"></script>
+<link rel="stylesheet" href="styles.css?v=2.3">
+<script defer src="i18n.js?v=2.3"></script>
+<script defer src="vendor/lucide.min.js?v=2.3"></script>
+<script defer src="app.js?v=2.3"></script>
+<script defer src="library.js?v=2.3"></script>
 </head>
 <body>
 <header>
@@ -23,6 +23,7 @@
 <main>
 <nav class="workspaces">
 <button id="showLibrary" aria-pressed="true"><i data-lucide="layout-grid"></i><span data-i18n="nav.library">Thư viện</span> <small id="total">0</small></button>
+<button id="showInbox" aria-pressed="false"><i data-lucide="inbox"></i><span data-i18n="nav.inbox">Đã nhận</span> <small id="inboxTotal">0</small></button>
 <button id="showQueue" aria-pressed="false"><i data-lucide="clapperboard"></i><span data-i18n="nav.queue">Chuyển đổi</span> <small id="working"></small></button>
 <span class="spacer"></span><button class="primary" id="addVideo"><i data-lucide="plus"></i><span data-i18n="nav.addVideo">Thêm video</span></button>
 </nav>
@@ -33,7 +34,14 @@
 <span class="spacer"></span>
 <label title="Chỉ tự gửi video chuyển đổi mới trong phiên này" data-i18n-title="receiver.autoSendTitle"><input type="checkbox" id="autoSend" disabled><span data-i18n="receiver.autoSend">Tự gửi video mới</span></label>
 <button id="devices"><i data-lucide="radar"></i><span data-i18n="receiver.find">Tìm thiết bị</span></button>
+<button id="forgetCurrent" class="forgetBtn" hidden title="Xóa khỏi ghi nhớ" data-i18n-title="device.forgetTitle" aria-label="Xóa thiết bị">✕</button>
 </section>
+<section id="quickDrop">
+<div class="qdIcon"><i data-lucide="send"></i></div>
+<div class="qdText"><strong data-i18n="quickDrop.title">Kéo thả 1 hoặc nhiều tệp vào đây để gửi ngay</strong><small data-i18n="quickDrop.hint">Ảnh, video hoặc bất kỳ tệp nào · Tự gửi nếu có 1 máy, hiện chọn máy nếu có từ 2 máy trở lên.</small></div>
+<button id="quickPick" class="primary"><i data-lucide="file-up"></i><span data-i18n="quickDrop.pick">Chọn tệp gửi nhanh</span></button>
+</section>
+<div id="quickSendList" hidden></div>
 <div class="filters">
 <div id="filters"><button data-filter="all" aria-pressed="true" data-i18n="filter.all">Tất cả</button><button data-filter="ready" data-i18n="filter.ready">Chờ gửi</button><button data-filter="sent" data-i18n="filter.sent">Đã gửi</button><button data-filter="error" data-i18n="filter.error">Cần kiểm tra</button></div>
 <span class="spacer"></span>
@@ -44,6 +52,39 @@
 <small id="summary"></small><span class="spacer"></span><button id="sendSelected" disabled class="primary" data-i18n="tools.sendSelected">Gửi đã chọn</button></div>
 <div id="gallery"></div>
 <section id="noMedia"><i data-lucide="film"></i><h2 data-i18n="empty.title">Thư viện chưa có video</h2><p data-i18n="empty.body">Thêm video để chuyển đổi hoặc chép MP4 vào Outbox rồi bấm Quét lại.</p><button id="openBox" data-i18n="btn.openOutbox">Mở Outbox</button></section>
+</div>
+<div id="inboxPane" hidden>
+<section class="receiver" id="inboxReceiver">
+<div class="signal"><i data-lucide="shield-check"></i></div>
+<div class="deviceText"><small id="inboxServerTag">LOCALSEND · HTTPS</small><strong id="inboxServerTitle">Đang mở nhận LocalSend</strong><p id="inboxServerHint"></p></div>
+<span class="spacer"></span>
+<button id="openInbox"><i data-lucide="folder-open"></i><span data-i18n="inbox.openFolder">Mở Inbox</span></button>
+</section>
+<section class="securityBar" id="receiveSecurity">
+<label><span data-i18n="inbox.securityMode">Bảo mật nhận</span><select id="receiveMode">
+<option value="ask" data-i18n="inbox.modeAsk">Tin cậy tự nhận · Máy lạ hỏi</option>
+<option value="trusted" data-i18n="inbox.modeTrusted">Chỉ thiết bị tin cậy</option>
+<option value="auto" data-i18n="inbox.modeAuto">Tự nhận trong LAN</option>
+<option value="off" data-i18n="inbox.modeOff">Tắt nhận LocalSend</option>
+</select></label>
+<label><span data-i18n="inbox.securityPin">Mã PIN nhận</span><input id="receivePin" type="password" inputmode="numeric" maxlength="12" autocomplete="off" placeholder="Không đặt PIN" data-i18n-placeholder="inbox.pinPlaceholder"></label>
+<button id="saveReceiveSecurity" class="primary" data-i18n="inbox.saveSecurity">Lưu bảo mật</button>
+</section>
+<section class="trustedBox" id="trustedBox">
+<div class="trustedHead"><i data-lucide="badge-check"></i><span data-i18n="inbox.trustedTitle">Thiết bị tin cậy (tự động nhận)</span><span class="spacer"></span><button id="trustCurrentPeer" hidden></button></div>
+<div id="trustedList"></div>
+<p id="trustedEmpty" data-i18n="inbox.trustedEmpty">Chưa có thiết bị tin cậy. Lần đầu nhận từ iPhone, bấm «Chấp nhận &amp; Tin cậy» để lần sau tự nhận luôn.</p>
+</section>
+<div id="incomingList" hidden></div>
+<div class="filters">
+<div id="inboxFilters"><button data-filter="all" aria-pressed="true" data-i18n="inbox.filterAll">Tất cả</button><button data-filter="image" data-i18n="inbox.filterImages">Ảnh</button><button data-filter="video" data-i18n="inbox.filterVideos">Video</button><button data-filter="other" data-i18n="inbox.filterOther">Tệp khác</button></div>
+<span class="spacer"></span>
+<input id="searchInbox" type="search" placeholder="Tìm tệp đã nhận, thiết bị…" aria-label="Tìm tệp đã nhận, thiết bị" data-i18n-placeholder="inbox.searchPlaceholder" data-i18n-aria="inbox.searchPlaceholder">
+<button id="refreshInbox" title="Quét lại thư mục Inbox" data-i18n-title="inbox.refreshTitle"><i data-lucide="refresh-cw"></i><span data-i18n="btn.refresh">Quét lại</span></button>
+</div>
+<div class="tools"><small id="inboxSummary"></small></div>
+<div id="inboxGallery"></div>
+<section id="noInbox"><i data-lucide="inbox"></i><h2 data-i18n="inbox.emptyTitle">Chưa có tệp nào được nhận</h2><p data-i18n="inbox.emptyBody">Mở LocalSend trên iPhone và gửi tới iSyncDrop HYDB, hoặc gửi qua Kết nối nhanh (QR).</p><button id="openInboxEmpty" data-i18n="inbox.openFolder">Mở Inbox</button></section>
 </div>
 <div id="queuePane" hidden>
 <div id="ffmpegWarning" hidden data-i18n="ffmpeg.warning">Chưa có ffmpeg.exe và ffprobe.exe. Chuyển đổi video cần hai tệp này đặt cạnh iSyncDrop.exe hoặc trong PATH.</div>
@@ -95,6 +136,23 @@
 <h2><span data-i18n="media.dialogTitle">Thông tin video</span><span class="spacer"></span><button id="hideMedia" aria-label="Đóng">✕</button></h2>
 <div id="infoBody"></div>
 </dialog>
+<dialog id="incomingDialog">
+<h2><i data-lucide="shield-alert"></i><span data-i18n="incoming.title">Yêu cầu gửi tệp</span></h2>
+<p id="incomingSender"></p>
+<div id="incomingFiles"></div>
+<div class="incomingActions">
+<button id="rejectIncoming" data-i18n="incoming.reject">Từ chối</button>
+<button id="acceptOnceIncoming" data-i18n="incoming.acceptOnce">Chấp nhận 1 lần</button>
+<button id="acceptTrustIncoming" class="primary" data-i18n="incoming.acceptTrust">Chấp nhận &amp; Tin cậy</button>
+</div>
+</dialog>
+<dialog id="pickTargetDialog">
+<h2><i data-lucide="smartphone"></i><span data-i18n="targetPick.title">Chọn máy gửi</span><span class="spacer"></span><button id="closeTargetPick" aria-label="Đóng">✕</button></h2>
+<p id="targetPickSummary"></p>
+<div id="targetPickFiles"></div>
+<div id="targetPickList"></div>
+<button id="cancelTargetPick" data-i18n="job.cancel">Hủy</button>
+</dialog>
 <dialog id="connect">
 <h2><span data-i18n="connect.title">Kết nối nhanh</span><span class="spacer"></span><button id="dismiss" aria-label="Đóng">✕</button></h2>
 <div id="pair">
@@ -120,6 +178,7 @@
 <div id="paths"></div>
 <label><input type="checkbox" id="watch"><span data-i18n="settings.watch">Tự chuyển đổi video mới trong Hot Folder</span></label>
 <label><input type="checkbox" id="startup"><span data-i18n="settings.startup">Khởi động cùng Windows</span></label>
+<label><input type="checkbox" id="sendTo"><span data-i18n="settings.sendTo">Thêm vào chuột phải → Send to (Gửi đến)</span></label>
 <button class="primary" id="save" data-i18n="settings.save">Lưu cài đặt</button>
 </form>
 </dialog>

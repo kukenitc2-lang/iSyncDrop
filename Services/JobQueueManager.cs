@@ -22,7 +22,7 @@ public sealed class JobQueueManager
     }
     public void Cancel(Guid id)
     {
-        var job = jobs[id];
+        if (!jobs.TryGetValue(id, out var job)) return;
         job.Stop.Cancel();
         if (job.Status == "waiting")
         {
@@ -30,7 +30,7 @@ public sealed class JobQueueManager
             Updated?.Invoke(job);
         }
     }
-    public void Retry(Guid id, string outbox) => Add(jobs[id].Source, jobs[id].Preset, outbox);
+    public void Retry(Guid id, string outbox) { if (jobs.TryGetValue(id, out var job)) Add(job.Source, job.Preset, outbox); }
     public void Consumed(string path) => Delivered(path, "downloaded");
     public void Delivered(string path, string status)
     {

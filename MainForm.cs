@@ -16,28 +16,39 @@ public sealed class MainForm : Form
     readonly NotifyIcon tray = new() { Text = "iSyncDrop • by HYDB", Icon = SystemIcons.Application };
     readonly JobQueueManager queue = new();
     readonly LocalSendClient localSend;
+    readonly LocalSendServer localSendServer;
     readonly MediaLibrary library;
+    readonly InboxStore inbox;
     readonly CancellationTokenSource lifetime = new();
     readonly SemaphoreSlim scanGate = new(1, 1);
     Peer[] peers = [];
     int scanningCount;
     readonly LocalApiServer server;
     readonly SemaphoreSlim changes = new(1);
+    readonly object incomingLock = new();
+    (string Id, TaskCompletionSource<IncomingDecision> Tcs)? pendingIncoming;
+    (string Id, SendFileItem[] Items, string Pin, Peer[] Candidates)? pendingQuickSend;
+    readonly System.Collections.Concurrent.ConcurrentDictionary<string, CancellationTokenSource> quickSends = new(StringComparer.Ordinal);
+    string[]? startupFiles;
+    readonly bool listenPipe;
     FolderWatcherService? watcher;
     AppConfig config;
     VideoPreset preset = new();
     bool exiting, closed;
     readonly ContextMenuStrip trayMenu = new();
-    readonly ToolStripMenuItem trayOpen = new(), trayOutbox = new(), trayExit = new();
+    readonly ToolStripMenuItem trayOpen = new(), trayOutbox = new(), trayInbox = new(), trayExit = new();
     void ApplyLanguage()
     {
         trayOpen.Text = Loc.T("be.trayOpen");
         trayOutbox.Text = Loc.T("be.trayOutbox");
+        trayInbox.Text = Loc.T("be.trayInbox");
         trayExit.Text = Loc.T("be.trayExit");
     }
-    public MainForm(AppConfig initial, string? libraryRoot = null)
+    public MainForm(AppConfig initial, string? libraryRoot = null, string[]? initialFiles = null)
     {
         config = initial;
+        startupFiles = initialFiles is { Length: > 0 } ? initialFiles : null;
+        listenPipe = initialFiles != null;
         Loc.SetLanguage(config.Language);
         try
         {
@@ -48,6 +59,23 @@ public sealed class MainForm : Form
         libraryRoot ??= Path.Combine(DataRoot, "Library");
         localSend = new LocalSendClient(libraryRoot);
         library = new MediaLibrary(libraryRoot, config, localSend);
+        inbox = new InboxStore(libraryRoot, library.Thumbs);
+        inbox.Changed += () => Ui(InboxState);
+        localSendServer = new LocalSendServer(localSend, () => config, () => inbox.Trusted, (name, sender) =>
+        {
+            inbox.Record(name, sender, "LocalSend");
+            Ui(() =>
+            {
+                tray.ShowBalloonTip(4000, Loc.T("be.receivedTitle"), name, ToolTipIcon.Info);
+                Toast(Loc.T("be.received", name));
+                InboxState();
+            });
+        }, ConfirmIncomingAsync, peer =>
+        {
+            inbox.Trust(peer);
+            Ui(InboxState);
+        });
+        localSendServer.ReceiveProgress += data => Ui(() => Send(data));
         library.Changed += item => Ui(() => Send(new { type = "media", item }));
         library.Progress += data => Ui(() => Send(data));
         library.Warning += Toast;
@@ -58,11 +86,16 @@ public sealed class MainForm : Form
         MinimumSize = new Size(885, 610);
         StartPosition = FormStartPosition.CenterScreen;
         Controls.Add(view);
-        server = new(queue.Consumed, name => Ui(() =>
+        server = new(queue.Consumed, name =>
         {
-            tray.ShowBalloonTip(4000, Loc.T("be.receivedTitle"), name, ToolTipIcon.Info);
-            Toast(Loc.T("be.received", name));
-        }), Toast);
+            inbox.Record(name, null, "API");
+            Ui(() =>
+            {
+                tray.ShowBalloonTip(4000, Loc.T("be.receivedTitle"), name, ToolTipIcon.Info);
+                Toast(Loc.T("be.received", name));
+                InboxState();
+            });
+        }, Toast);
         server.Archived += library.Downloaded;
         queue.Updated += j =>
         {
@@ -72,8 +105,9 @@ public sealed class MainForm : Form
         };
         trayOpen.Click += (_, _) => Restore();
         trayOutbox.Click += (_, _) => Open(config.Outbox);
+        trayInbox.Click += (_, _) => Open(config.Inbox);
         trayExit.Click += (_, _) => { exiting = true; Close(); };
-        trayMenu.Items.AddRange([trayOpen, trayOutbox, trayExit]);
+        trayMenu.Items.AddRange([trayOpen, trayOutbox, trayInbox, trayExit]);
         ApplyLanguage();
         tray.ContextMenuStrip = trayMenu;
         tray.DoubleClick += (_, _) => Restore();
@@ -123,11 +157,14 @@ public sealed class MainForm : Form
             var core = view.CoreWebView2;
             core.SetVirtualHostNameToFolderMapping("app.local", WebAssets.Root, CoreWebView2HostResourceAccessKind.Allow);
             core.SetVirtualHostNameToFolderMapping("previews.local", library.Thumbs, CoreWebView2HostResourceAccessKind.DenyCors);
+            MapInboxHost();
             core.NavigationStarting += (_, args) => args.Cancel = args.Uri != Home;
             core.NewWindowRequested += (_, args) => args.Handled = true;
             core.Settings.AreDefaultContextMenusEnabled = false;
             core.WebMessageReceived += MessageReceived;
             Watch();
+            if (config.ReceiveMode != "off") await localSendServer.StartAsync();
+            if (listenPipe) _ = SendToHelper.ListenAsync(HandleExternalFiles, lifetime.Token);
             core.Navigate(Home);
         }
         catch (Exception ex)
@@ -167,6 +204,7 @@ public sealed class MainForm : Form
     {
         bool active = server.Quick != null;
         server.DisableQuick();
+        localSendServer.RefreshNetwork();
         Ui(() =>
         {
             RefreshAddress();
@@ -174,7 +212,69 @@ public sealed class MainForm : Form
             _ = Reconnect();
         });
     }
-    void RefreshAddress() => Send(new { type = "network", network = TailscaleHelper.Address(config.Port, server.Quick) });
+    void MapInboxHost()
+    {
+        if (view.CoreWebView2 == null) return;
+        Directory.CreateDirectory(config.Inbox);
+        view.CoreWebView2.SetVirtualHostNameToFolderMapping("inbox.local", config.Inbox, CoreWebView2HostResourceAccessKind.DenyCors);
+    }
+    Task<IncomingDecision> ConfirmIncomingAsync(IncomingRequest req, CancellationToken ct)
+    {
+        if (exiting) return Task.FromResult(IncomingDecision.Reject);
+        var tcs = new TaskCompletionSource<IncomingDecision>(TaskCreationOptions.RunContinuationsAsynchronously);
+        lock (incomingLock) pendingIncoming = (req.Id, tcs);
+        var reg = ct.Register(() =>
+        {
+            bool cleared = false;
+            lock (incomingLock)
+            {
+                if (pendingIncoming?.Id == req.Id) { pendingIncoming = null; cleared = true; }
+            }
+            if (cleared)
+            {
+                tcs.TrySetResult(IncomingDecision.Reject);
+                Ui(() => Send(new { type = "incoming_closed", id = req.Id }));
+            }
+        });
+        Ui(() =>
+        {
+            if (!Visible || WindowState == FormWindowState.Minimized) Restore();
+            else Activate();
+            tray.ShowBalloonTip(4000, Loc.T("be.receivedTitle"), Loc.T("be.incomingPrompt", req.SenderAlias, req.FileCount), ToolTipIcon.Info);
+            Send(new { type = "incoming_request", request = req });
+        });
+        tcs.Task.ContinueWith(_ => reg.Dispose(), TaskScheduler.Default);
+        return tcs.Task;
+    }
+    void ResolveIncoming(string id, IncomingDecision decision)
+    {
+        TaskCompletionSource<IncomingDecision>? target = null;
+        lock (incomingLock)
+        {
+            if (pendingIncoming?.Id == id)
+            {
+                target = pendingIncoming.Value.Tcs;
+                pendingIncoming = null;
+            }
+        }
+        target?.TrySetResult(decision);
+    }
+    async Task SyncLocalSendReceiverAsync()
+    {
+        if (config.ReceiveMode == "off") await localSendServer.StopAsync();
+        else if (!localSendServer.Running) await localSendServer.StartAsync();
+    }
+    object ReceiverInfo() => new
+    {
+        running = localSendServer.Running,
+        port = localSendServer.Port,
+        alias = "iSyncDrop HYDB",
+        ip = TailscaleHelper.CurrentLan()?.Ip.ToString(),
+        mode = config.ReceiveMode,
+        pinSet = !string.IsNullOrEmpty(config.ReceivePin)
+    };
+    void InboxState() => Send(new { type = "inbox", items = inbox.Scan(config.Inbox), trusted = inbox.Trusted, receiver = ReceiverInfo() });
+    void RefreshAddress() => Send(new { type = "network", network = TailscaleHelper.Address(config.Port, server.Quick), receiver = ReceiverInfo() });
     void Devices() => Send(new { type = "devices", peers, selected = library.Selected, auto = library.Auto, known = library.Known, scanning = Volatile.Read(ref scanningCount) > 0 });
     void LibraryState()
     {
@@ -251,7 +351,144 @@ public sealed class MainForm : Form
     {
         library.Forget(fingerprint);
         peers = peers.Where(p => !p.Fingerprint.Equals(fingerprint, StringComparison.OrdinalIgnoreCase)).ToArray();
+        if (inbox.Untrust(fingerprint)) InboxState();
         Devices();
+    }
+    static SendFileItem[] CollectQuickFiles(IEnumerable<string> paths)
+    {
+        const int MaxFiles = 200;
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var list = new List<SendFileItem>();
+        void AddFile(string path)
+        {
+            if (list.Count >= MaxFiles) return;
+            try
+            {
+                var info = new FileInfo(path);
+                if (!info.Exists || info.Attributes.HasFlag(FileAttributes.ReparsePoint) || info.Attributes.HasFlag(FileAttributes.Hidden)) return;
+                if (seen.Add(info.FullName))
+                    list.Add(new SendFileItem(info.FullName, info.Name, info.Length));
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+        foreach (var raw in paths)
+        {
+            if (list.Count >= MaxFiles) break;
+            if (File.Exists(raw)) AddFile(raw);
+            else if (Directory.Exists(raw))
+            {
+                try
+                {
+                    foreach (var f in Directory.EnumerateFiles(raw, "*", SearchOption.AllDirectories))
+                    {
+                        if (list.Count >= MaxFiles) break;
+                        AddFile(f);
+                    }
+                }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
+        }
+        return list.ToArray();
+    }
+    async Task StartQuickDropAsync(string[] paths, string pin)
+    {
+        var items = CollectQuickFiles(paths);
+        if (items.Length == 0) { Toast(Loc.T("be.noFilesToSend")); return; }
+        var online = peers;
+        if (online.Length == 0)
+        {
+            try { online = await ScanAsync(null); }
+            catch (Exception) { online = []; }
+        }
+        if (exiting) return;
+        if (online.Length >= 2)
+        {
+            var ordered = online.OrderByDescending(p => library.Selected != null && p.Fingerprint.Equals(library.Selected.Fingerprint, StringComparison.OrdinalIgnoreCase))
+                .ThenBy(p => p.Alias).ToArray();
+            var batchId = Guid.NewGuid().ToString("N");
+            pendingQuickSend = (batchId, items, pin, ordered);
+            Send(new
+            {
+                type = "pick_send_target",
+                batchId,
+                count = items.Length,
+                totalBytes = items.Sum(x => x.Bytes),
+                names = items.Take(8).Select(x => x.Name).ToArray(),
+                peers = ordered
+            });
+            return;
+        }
+        var target = online.Length == 1 ? online[0] : library.Selected;
+        if (target == null)
+        {
+            Toast(Loc.T("be.chooseDeviceFirst"));
+            Send(new { type = "open_devices" });
+            return;
+        }
+        if (library.Selected == null)
+        {
+            library.Choose(target, false);
+            Devices();
+        }
+        _ = RunQuickSendAsync(target, items, pin);
+    }
+    async Task RunQuickSendAsync(Peer target, SendFileItem[] items, string pin)
+    {
+        string id = Guid.NewGuid().ToString("N");
+        var cts = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+        quickSends[id] = cts;
+        Ui(() => Send(new
+        {
+            type = "quick_send_progress",
+            id,
+            alias = target.Alias,
+            count = items.Length,
+            index = 1,
+            name = items[0].Name,
+            percent = 0,
+            mbps = 0d,
+            status = "waiting",
+            done = false
+        }));
+        try
+        {
+            var verified = await localSend.UploadBatch(target, items, pin, (index, total, name, percent, mbps) =>
+                Ui(() => Send(new
+                {
+                    type = "quick_send_progress",
+                    id,
+                    alias = target.Alias,
+                    count = total,
+                    index,
+                    name,
+                    percent,
+                    mbps,
+                    status = "sending",
+                    done = false
+                })), cts.Token);
+            if (!exiting)
+            {
+                RememberPeer(verified);
+                if (library.Selected != null && library.Selected.Fingerprint.Equals(verified.Fingerprint, StringComparison.OrdinalIgnoreCase) && library.Selected != verified)
+                    library.Choose(verified, library.Auto);
+                Ui(() => { Devices(); Toast(Loc.T("be.quickSent", items.Length, verified.Alias)); });
+            }
+        }
+        catch (Exception ex) when (!exiting)
+        {
+            string msg = cts.IsCancellationRequested ? Loc.T("be.cancelledTransfer")
+                : ex is HttpRequestException or OperationCanceledException ? Loc.T("be.connectFailed")
+                : ex.Message;
+            Toast(msg);
+        }
+        finally
+        {
+            quickSends.TryRemove(id, out _);
+            cts.Dispose();
+            Ui(() => Send(new { type = "quick_send_progress", id, done = true }));
+        }
     }
     // At launch (or after a network change) reconnect to the remembered LocalSend device.
     async Task Reconnect()
@@ -276,7 +513,15 @@ public sealed class MainForm : Form
             try { await ScanAsync(null); } catch (Exception) { /* Keep the remembered device for a manual scan. */ }
         }
     }
-    void State() => Send(new { type = "init_state", config, network = TailscaleHelper.Address(config.Port, server.Quick), running = server.Running, jobs = queue.All, preset, ffmpeg = FfmpegService.ToolsAvailable });
+    void HandleExternalFiles(string[] paths)
+    {
+        Ui(() =>
+        {
+            Restore();
+            if (paths.Length > 0) _ = StartQuickDropAsync(paths, "");
+        });
+    }
+    void State() => Send(new { type = "init_state", config = config with { SendTo = SendToHelper.IsEnabled() }, network = TailscaleHelper.Address(config.Port, server.Quick), receiver = ReceiverInfo(), running = server.Running, jobs = queue.All, preset, ffmpeg = FfmpegService.ToolsAvailable });
     async Task FirewallStatus()
     {
         var port = config.Port;
@@ -314,14 +559,17 @@ public sealed class MainForm : Form
         {
             if (restart) await server.StartAsync(next);
             if (old.Startup != next.Startup) Startup(next.Startup);
+            if (SendToHelper.IsEnabled() != next.SendTo) SendToHelper.SetEnabled(next.SendTo);
             if (old.Port != next.Port) await FirewallHelper.ChangeAsync(old.Port, next.Port);
             next.Save();
             config = next;
+            MapInboxHost();
             Watch();
         }
         catch
         {
             config = old;
+            MapInboxHost();
             if (restart) await server.StopAsync();
             if (old.Startup != next.Startup) Startup(old.Startup);
             if (restart) await server.StartAsync(old);
@@ -329,6 +577,7 @@ public sealed class MainForm : Form
         }
         Send(new { type = "saved" });
         LibraryState();
+        InboxState();
         Toast(Loc.T("be.saved"));
     }
     async void MessageReceived(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
@@ -342,8 +591,92 @@ public sealed class MainForm : Form
             VideoPreset Target() => m.GetProperty("preset").Deserialize<VideoPreset>(AppConfig.Json)!;
             switch (Str("type"))
             {
-                case "ready": State(); LibraryState(); _ = Reconnect(); await FirewallStatus(); break;
+                case "ready":
+                    State(); LibraryState(); InboxState(); _ = Reconnect(); await FirewallStatus();
+                    if (startupFiles is { Length: > 0 } launchFiles)
+                    {
+                        startupFiles = null;
+                        _ = StartQuickDropAsync(launchFiles, "");
+                    }
+                    break;
                 case "library_refresh": LibraryState(); break;
+                case "inbox_refresh": InboxState(); break;
+                case "open_inbox": Open(config.Inbox); break;
+                case "inbox_open":
+                {
+                    var full = InboxStore.Resolve(config.Inbox, Str("name"));
+                    if (full == null || !File.Exists(full)) throw new IOException(Loc.T("be.inboxNotFound"));
+                    Process.Start(new ProcessStartInfo(full) { UseShellExecute = true });
+                    break;
+                }
+                case "inbox_reveal":
+                {
+                    var full = InboxStore.Resolve(config.Inbox, Str("name"));
+                    if (full == null || !File.Exists(full)) throw new IOException(Loc.T("be.inboxNotFound"));
+                    Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), $"/select,\"{full}\"") { UseShellExecute = true });
+                    break;
+                }
+                case "inbox_delete":
+                {
+                    var name = Str("name");
+                    if (!inbox.Delete(config.Inbox, name)) throw new IOException(Loc.T("be.inboxNotFound"));
+                    InboxState();
+                    Toast(Loc.T("be.inboxDeleted", name));
+                    break;
+                }
+                case "inbox_convert":
+                {
+                    var name = Str("name");
+                    var full = InboxStore.Resolve(config.Inbox, name);
+                    if (full == null || !File.Exists(full)) throw new IOException(Loc.T("be.inboxNotFound"));
+                    Enqueue([full], preset);
+                    Toast(Loc.T("be.inboxQueued", name));
+                    break;
+                }
+                case "incoming_decision":
+                {
+                    var decision = Str("decision") switch
+                    {
+                        "trust" => IncomingDecision.AcceptAndTrust,
+                        "once" => IncomingDecision.AcceptOnce,
+                        _ => IncomingDecision.Reject
+                    };
+                    ResolveIncoming(Str("id"), decision);
+                    break;
+                }
+                case "trust_peer":
+                {
+                    var fp = Str("fingerprint");
+                    var chosen = peers.Concat(library.Known).FirstOrDefault(p => p.Fingerprint.Equals(fp, StringComparison.OrdinalIgnoreCase))
+                        ?? throw new InvalidOperationException(Loc.T("be.deviceNotFound"));
+                    inbox.Trust(new TrustedPeer(chosen.Alias, chosen.Ip, chosen.Port, chosen.Fingerprint, chosen.Protocol, DateTimeOffset.UtcNow));
+                    InboxState();
+                    Toast(Loc.T("be.peerTrusted", chosen.Alias));
+                    break;
+                }
+                case "untrust_peer":
+                    if (inbox.Untrust(Str("fingerprint")))
+                    {
+                        InboxState();
+                        Toast(Loc.T("be.peerUntrusted"));
+                    }
+                    break;
+                case "save_receive_security":
+                {
+                    var next = config with
+                    {
+                        ReceiveMode = Str("receiveMode"),
+                        ReceivePin = m.TryGetProperty("receivePin", out var pinEl) ? (pinEl.GetString() ?? "").Trim() : config.ReceivePin
+                    };
+                    next.Validate();
+                    next.Save();
+                    config = next;
+                    await SyncLocalSendReceiverAsync();
+                    State();
+                    InboxState();
+                    Toast(Loc.T("be.saved"));
+                    break;
+                }
                 case "discover": await FindDevices(Str("address")); break;
                 case "select_peer": await SelectPeer(Str("fingerprint")); break;
                 case "forget_peer": ForgetPeer(Str("fingerprint")); break;
@@ -351,7 +684,7 @@ public sealed class MainForm : Form
                     library.Choose(library.Selected, m.GetProperty("enabled").GetBoolean());
                     Devices(); break;
                 case "transfer_files":
-                    if (library.Selected == null || library.Selected.Fingerprint != Str("fingerprint")) throw new InvalidOperationException(Loc.T("be.checkTarget"));
+                    if (library.Selected == null || !library.Selected.Fingerprint.Equals(Str("fingerprint"), StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException(Loc.T("be.checkTarget"));
                     foreach (var value in m.GetProperty("ids").EnumerateArray())
                         library.Enqueue(value.GetString()!, Str("pin"), m.GetProperty("repeat").GetBoolean());
                     break;
@@ -364,6 +697,37 @@ public sealed class MainForm : Form
                 case "refresh": RefreshAddress(); await FirewallStatus(); break;
                 case "preset": preset = Target(); break;
                 case "drop_files": Enqueue(e.AdditionalObjects.OfType<CoreWebView2File>().Select(f => f.Path), Target()); break;
+                case "quick_drop_files":
+                    await StartQuickDropAsync(e.AdditionalObjects.OfType<CoreWebView2File>().Select(f => f.Path).ToArray(),
+                        m.TryGetProperty("pin", out var qPin) ? (qPin.GetString() ?? "").Trim() : "");
+                    break;
+                case "quick_pick_files":
+                    using (var picker = new OpenFileDialog { Multiselect = true, Filter = "All files|*.*" })
+                        if (picker.ShowDialog(this) == DialogResult.OK)
+                            await StartQuickDropAsync(picker.FileNames, m.TryGetProperty("pin", out var pPin) ? (pPin.GetString() ?? "").Trim() : "");
+                    break;
+                case "quick_send_confirm_target":
+                {
+                    if (pendingQuickSend is { } batch && batch.Id == Str("batchId"))
+                    {
+                        var fp = Str("fingerprint");
+                        var chosen = batch.Candidates.FirstOrDefault(p => p.Fingerprint.Equals(fp, StringComparison.OrdinalIgnoreCase));
+                        pendingQuickSend = null;
+                        if (chosen != null)
+                        {
+                            library.Choose(chosen, false);
+                            Devices();
+                            _ = RunQuickSendAsync(chosen, batch.Items, batch.Pin);
+                        }
+                    }
+                    break;
+                }
+                case "quick_send_cancel_target":
+                    if (pendingQuickSend?.Id == Str("batchId")) pendingQuickSend = null;
+                    break;
+                case "quick_send_cancel":
+                    if (quickSends.TryGetValue(Str("id"), out var qCts)) qCts.Cancel();
+                    break;
                 case "pick_files":
                     using (var picker = new OpenFileDialog { Multiselect = true, Filter = "Video|*.mp4;*.mov;*.mkv;*.webm;*.avi" })
                         if (picker.ShowDialog(this) == DialogResult.OK) Enqueue(picker.FileNames, Target());
@@ -428,15 +792,18 @@ public sealed class MainForm : Form
         if (!exiting && e.CloseReason == CloseReason.UserClosing) { Hide(); return; }
         if (!tray.Visible) return;
         exiting = true;
+        lock (incomingLock) { pendingIncoming?.Tcs.TrySetResult(IncomingDecision.Reject); pendingIncoming = null; }
+        foreach (var kv in quickSends) { try { kv.Value.Cancel(); } catch (ObjectDisposedException) { } }
         lifetime.Cancel();
         NetworkChange.NetworkAddressChanged -= AddressChanged;
         tray.Visible = false;
         watcher?.Dispose();
         await Task.Yield();
         await changes.WaitAsync();
-        await Task.WhenAll(queue.ShutdownAsync(), server.StopAsync());
+        await Task.WhenAll(queue.ShutdownAsync(), server.StopAsync(), localSendServer.StopAsync());
         if (await scanGate.WaitAsync(TimeSpan.FromSeconds(5))) scanGate.Release();
         await library.DisposeAsync();
+        await inbox.DisposeAsync();
         lifetime.Dispose();
         scanGate.Dispose();
         localSend.Dispose();

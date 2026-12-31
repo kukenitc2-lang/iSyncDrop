@@ -40,7 +40,8 @@ public static class WebAssets
             digest.Write(data);
         }
         var version = Convert.ToHexString(SHA256.HashData(digest.ToArray()))[..12].ToLowerInvariant();
-        var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "iSyncDrop", "WebUI", version);
+        var webUiBase = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "iSyncDrop", "WebUI");
+        var root = Path.Combine(webUiBase, version);
         foreach (var (name, data) in files)
         {
             var path = Path.Combine(root, name);
@@ -55,6 +56,16 @@ public static class WebAssets
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
         }
+        try
+        {
+            foreach (var old in Directory.EnumerateDirectories(webUiBase))
+            {
+                if (string.Equals(Path.GetFileName(old), version, StringComparison.OrdinalIgnoreCase)) continue;
+                try { Directory.Delete(old, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            }
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
         return (root, version);
     }
 }

@@ -64,6 +64,7 @@ static class Smoke
         Tool("ffmpeg",$"-v error -f lavfi -i testsrc2=size=480x270:rate=15 -t 1 -c:v libx264 -pix_fmt yuv420p \"{Path.Combine(c.Outbox,"Mẫu thử.mp4")}\"");
         Check(MainForm.ProfilePath(AppContext.BaseDirectory) != MainForm.ProfilePath(Path.Combine(AppContext.BaseDirectory, "other")), "separate WebView2 profiles");
         var libraryRoot = Path.Combine(c.Inbox, "TestLibrary");
+        File.WriteAllText(Path.Combine(c.Inbox, "GhiChu.txt"), "hello from iPhone");
         var saved = new Peer("Demo Phone", "127.0.0.1", 53317, "demo-fingerprint", "https");
         using (var seedSend = new LocalSendClient(libraryRoot))
         {
@@ -71,6 +72,9 @@ static class Smoke
             seed.Remember([saved]);
             seed.Choose(saved, false);
             seed.DisposeAsync().AsTask().GetAwaiter().GetResult();
+            var seedInbox = new InboxStore(libraryRoot, Path.Combine(libraryRoot, "Previews"));
+            seedInbox.Record("GhiChu.txt", "Pretty Lemon", "LocalSend");
+            seedInbox.DisposeAsync().AsTask().GetAwaiter().GetResult();
         }
         Application.EnableVisualStyles();
         using var form = new MainForm(c,libraryRoot);
@@ -84,7 +88,7 @@ static class Smoke
                     await Task.Delay(120);
                     if (browser.CoreWebView2 != null && await browser.ExecuteScriptAsync("!!window.document.querySelector('#url span')?.textContent.startsWith('http')") == "true") break;
                 }
-                Check(await browser.ExecuteScriptAsync("document.querySelectorAll('#ratios button').length===5 && !!config") == "true", "WebView2 init");
+                Check(await browser.ExecuteScriptAsync("document.querySelectorAll('#ratios button').length===5 && !!config && !!document.querySelector('#quickDrop') && !!document.querySelector('#pickTargetDialog')") == "true", "WebView2 init");
                 for(int i=0;i<50;i++){
                     if(await browser.ExecuteScriptAsync("!!document.querySelector('#gallery img')?.naturalWidth")=="true")break;
                     await Task.Delay(120);
@@ -113,9 +117,14 @@ static class Smoke
                 Check(await browser.ExecuteScriptAsync("typeof setLanguage==='function' && I18N_LANGUAGES.length===10 && document.querySelector('#language').options.length===10 && Array.from(document.querySelectorAll('[data-i18n]')).every(e=>I18N.vi[e.dataset.i18n]!==undefined) && Array.from(document.querySelectorAll('[data-i18n-title]')).every(e=>I18N.vi[e.dataset.i18nTitle]!==undefined) && Array.from(document.querySelectorAll('[data-i18n-placeholder]')).every(e=>I18N.vi[e.dataset.i18nPlaceholder]!==undefined)") == "true", "language selector and i18n keys");
                 Check(await browser.ExecuteScriptAsync("(()=>{const v={};for(const [c,d] of Object.entries(I18N)){v[c]=Object.keys(d).length}return Object.values(v).every(n=>n===Object.keys(I18N.vi).length)&&Object.keys(I18N.vi).every(k=>Object.values(I18N).every(d=>typeof d[k]==='string'&&d[k].length>0))})()") == "true", "all languages complete");
                 await browser.ExecuteScriptAsync("setLanguage('en')");
-                Check(await browser.ExecuteScriptAsync("document.documentElement.lang==='en' && document.querySelector('#settings span').textContent==='Settings' && document.querySelector('#filters [data-filter=all]').textContent==='All' && document.querySelector('#addVideo span').textContent==='Add video' && document.querySelector('#devices span').textContent==='Device' && document.querySelector('#deviceMeta').textContent.includes('Remembered')") == "true", "English UI");
+                Check(await browser.ExecuteScriptAsync("document.documentElement.lang==='en' && document.querySelector('#settings span').textContent==='Settings' && document.querySelector('#filters [data-filter=all]').textContent==='All' && document.querySelector('#addVideo span').textContent==='Add video' && document.querySelector('#showInbox span').textContent==='Received' && document.querySelector('#devices span').textContent==='Device' && document.querySelector('#deviceMeta').textContent.includes('Remembered')") == "true", "English UI");
                 await browser.ExecuteScriptAsync("setLanguage('vi');config.language='vi'");
-                Check(await browser.ExecuteScriptAsync("document.querySelector('#settings span').textContent==='Cài đặt' && document.querySelector('#filters [data-filter=all]').textContent==='Tất cả'") == "true", "Vietnamese UI restored");
+                Check(await browser.ExecuteScriptAsync("document.querySelector('#settings span').textContent==='Cài đặt' && document.querySelector('#filters [data-filter=all]').textContent==='Tất cả' && document.querySelector('#showInbox span').textContent==='Đã nhận'") == "true", "Vietnamese UI restored");
+                await browser.ExecuteScriptAsync("document.querySelector('#showInbox').click()");
+                await Task.Delay(250);
+                Check(await browser.ExecuteScriptAsync("!document.querySelector('#inboxPane').hidden && document.querySelector('#inboxTotal').textContent==='1' && document.querySelector('#inboxGallery .mediaName')?.textContent==='GhiChu.txt' && document.querySelector('#inboxGallery .note')?.textContent.includes('Pretty Lemon') && document.querySelector('#receiveMode').value==='ask' && !!document.querySelector('#receivePin') && !document.querySelector('#trustCurrentPeer').hidden && document.querySelector('#trustCurrentPeer').textContent.includes('Demo Phone')") == "true", "Inbox received tab");
+                await browser.ExecuteScriptAsync("document.querySelector('#showLibrary').click()");
+                await Task.Delay(150);
                 await browser.ExecuteScriptAsync("document.querySelector('#devices').click()");
                 await Task.Delay(300);
                 Check(await browser.ExecuteScriptAsync("document.querySelector('#deviceDialog').open && !!document.querySelector('#remembered')") == "true", "device dialog");
@@ -123,7 +132,7 @@ static class Smoke
                     if(await browser.ExecuteScriptAsync("document.querySelector('#scanNote').textContent.includes('Đang tìm')===false")=="true")break;
                     await Task.Delay(150);
                 }
-                Check(await browser.ExecuteScriptAsync("document.querySelector('#remembered .peer strong')?.textContent==='Demo Phone' && document.querySelector('#paired strong')?.textContent==='Demo Phone' && document.querySelector('#deviceMeta').textContent.includes('Đã ghi nhớ')") == "true", "remembered device listed");
+                Check(await browser.ExecuteScriptAsync("document.querySelector('#remembered .peer strong')?.textContent==='Demo Phone' && document.querySelector('#paired strong')?.textContent==='Demo Phone' && !!document.querySelector('#paired .forgetBtn') && !document.querySelector('#forgetCurrent').hidden && document.querySelector('#deviceMeta').textContent.includes('Đã ghi nhớ')") == "true", "remembered device listed");
                 await using (var shot = File.Create(Path.Combine(AppContext.BaseDirectory, "devices.png")))
                     await core.CapturePreviewAsync(Enum.Parse(format, "Png"), shot);
                 await browser.ExecuteScriptAsync("document.querySelector('#deviceDialog').close()");
@@ -261,6 +270,209 @@ static class Smoke
         }
         finally { await s.StopAsync(); }
         await TransferTest(c,input);
+        await ReceiveLocalSendTest(c, input);
+    }
+
+    static async Task ReceiveLocalSendTest(AppConfig c, string input)
+    {
+        var root = Directory.CreateDirectory(Path.Combine(c.Inbox, "ls-recv")).FullName;
+        var recvInbox = Directory.CreateDirectory(Path.Combine(root, "inbox")).FullName;
+        var lsCfg = c with { Inbox = recvInbox, ReceiveMode = "ask", ReceivePin = "" };
+        var nextDecision = IncomingDecision.Reject;
+        int confirmCalls = 0;
+        var trustedList = new List<TrustedPeer>();
+        using var receiverIdentity = new LocalSendClient(Path.Combine(root, "server"));
+        using var senderClient = new LocalSendClient(Path.Combine(root, "sender"));
+        var receivedFiles = new List<(string Name, string Alias)>();
+        var lsServer = new LocalSendServer(receiverIdentity, () => lsCfg, () => trustedList.ToArray(),
+            (name, alias) => receivedFiles.Add((name, alias)),
+            (_, _) => { confirmCalls++; return Task.FromResult(nextDecision); },
+            tp => { trustedList.RemoveAll(x => x.Fingerprint.Equals(tp.Fingerprint, StringComparison.OrdinalIgnoreCase)); trustedList.Add(tp); });
+        Check(await lsServer.StartAsync(0, loopbackOnly: true) && lsServer.Running && lsServer.Port > 0, "LocalSendServer started");
+        try
+        {
+            using var handler = new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true };
+            using var http = new HttpClient(handler) { BaseAddress = new Uri($"https://127.0.0.1:{lsServer.Port}/api/localsend/v2/") };
+
+            var info = await http.GetFromJsonAsync<JsonElement>("info");
+            Check(info.GetProperty("alias").GetString() == "iSyncDrop HYDB"
+                && info.GetProperty("fingerprint").GetString() == receiverIdentity.Fingerprint
+                && info.GetProperty("port").GetInt32() == lsServer.Port, "LocalSendServer info");
+
+            var peer = await senderClient.Register("127.0.0.1", lsServer.Port, default, "https");
+            Check(peer.Alias == "iSyncDrop HYDB" && peer.Fingerprint == receiverIdentity.Fingerprint, "LocalSendServer register");
+
+            // Safe HTTP -> HTTPS upgrade with case-insensitive fingerprint match in Verify().
+            var staleHttp = peer with { Protocol = "http", Fingerprint = peer.Fingerprint.ToUpperInvariant() };
+            var upgraded = await senderClient.Verify(staleHttp, default);
+            Check(upgraded.Protocol == "https" && upgraded.Fingerprint == peer.Fingerprint, "Verify upgrades HTTP to HTTPS on matching fingerprint");
+
+            // Ask mode: declined request is rejected with 403 and no file saved.
+            bool declined = false;
+            try
+            {
+                await using var fs = File.OpenRead(input);
+                await senderClient.Upload(peer, "IMG_0001.MOV", fs, "", _ => { }, default);
+            }
+            catch (IOException) { declined = true; }
+            Check(declined && receivedFiles.Count == 0 && confirmCalls == 1, "LocalSendServer ask mode decline rejected");
+
+            // Ask mode: AcceptOnce allows this send without adding to trusted list.
+            nextDecision = IncomingDecision.AcceptOnce;
+            var expectedBytes = File.ReadAllBytes(input);
+            await using (var fs = File.OpenRead(input))
+                await senderClient.Upload(peer, "IMG_0001.MOV", fs, "", _ => { }, default);
+            Check(receivedFiles.Count == 1 && receivedFiles[0].Name == "IMG_0001.MOV" && trustedList.Count == 0
+                && File.ReadAllBytes(Path.Combine(recvInbox, "IMG_0001.MOV")).SequenceEqual(expectedBytes), "LocalSendServer receive file");
+
+            // Duplicate file name should not overwrite existing file.
+            await using (var fs = File.OpenRead(input))
+                await senderClient.Upload(peer, "IMG_0001.MOV", fs, "", _ => { }, default);
+            Check(receivedFiles.Count == 2 && Directory.GetFiles(recvInbox).Length == 2, "LocalSendServer duplicate file preserved");
+
+            // PIN protection: missing/wrong PIN returns 401, correct PIN passes, 5 failures trigger 429 lockout.
+            lsCfg = lsCfg with { ReceiveMode = "auto", ReceivePin = "2468" };
+            var pinBody = new { info = new { alias = "Pretty Lemon" }, files = new { f1 = new { id = "f1", fileName = "pin.txt", size = 3, fileType = "text/plain" } } };
+            Check((await http.PostAsJsonAsync("prepare-upload", pinBody)).StatusCode == HttpStatusCode.Unauthorized, "LocalSendServer missing PIN 401");
+            Check((await http.PostAsJsonAsync("prepare-upload?pin=2468", pinBody)).IsSuccessStatusCode, "LocalSendServer valid PIN 200");
+            for (int i = 0; i < 5; i++)
+                Check((await http.PostAsJsonAsync("prepare-upload?pin=0000", pinBody)).StatusCode == HttpStatusCode.Unauthorized, "LocalSendServer wrong PIN 401");
+            Check((await http.PostAsJsonAsync("prepare-upload?pin=2468", pinBody)).StatusCode == HttpStatusCode.TooManyRequests, "LocalSendServer PIN rate limit 429");
+
+            // First-time AcceptAndTrust -> future sends auto-accept without prompting in ask mode AND allowed in trusted-only mode.
+            lsCfg = lsCfg with { ReceiveMode = "ask", ReceivePin = "" };
+            var senderSrv = new LocalSendServer(senderClient, () => lsCfg with { ReceiveMode = "auto" }, () => [], (_, _) => { });
+            Check(await senderSrv.StartAsync(0, loopbackOnly: true), "LocalSendServer mock sender started");
+            try
+            {
+                var senderBody = new
+                {
+                    info = new { alias = "Pretty Lemon", fingerprint = senderClient.Fingerprint, port = senderSrv.Port, protocol = "https" },
+                    files = new { f1 = new { id = "f1", fileName = "trusted.txt", size = 3, fileType = "text/plain" } }
+                };
+                int beforeTrust = confirmCalls;
+                nextDecision = IncomingDecision.AcceptAndTrust;
+                Check((await http.PostAsJsonAsync("prepare-upload", senderBody)).IsSuccessStatusCode, "LocalSendServer accept and trust first time");
+                Check(confirmCalls == beforeTrust + 1 && trustedList.Any(t => t.Fingerprint == senderClient.Fingerprint), "LocalSendServer sender saved as trusted");
+
+                // Second send from the same trusted device auto-accepts with ZERO prompts!
+                nextDecision = IncomingDecision.Reject;
+                Check((await http.PostAsJsonAsync("prepare-upload", senderBody)).IsSuccessStatusCode, "LocalSendServer trusted auto-accepts next send");
+                Check(confirmCalls == beforeTrust + 1, "LocalSendServer no prompt for trusted device");
+
+                // Trusted-only mode: trusted device passes, unknown device rejected with 403.
+                lsCfg = lsCfg with { ReceiveMode = "trusted", ReceivePin = "" };
+                Check((await http.PostAsJsonAsync("prepare-upload", senderBody)).IsSuccessStatusCode, "LocalSendServer trusted-only allows trusted");
+                Check((await http.PostAsJsonAsync("prepare-upload", pinBody)).StatusCode == HttpStatusCode.Forbidden, "LocalSendServer trusted-only rejects unknown");
+            }
+            finally { await senderSrv.StopAsync(); }
+
+            // Off mode rejects incoming transfers.
+            lsCfg = lsCfg with { ReceiveMode = "off", ReceivePin = "" };
+            Check((await http.PostAsJsonAsync("prepare-upload", pinBody)).StatusCode == HttpStatusCode.Forbidden, "LocalSendServer off mode 403");
+            lsCfg = lsCfg with { ReceiveMode = "auto", ReceivePin = "" };
+
+            // Config validation rejects invalid ReceiveMode and ReceivePin.
+            bool badMode = false, badPin = false;
+            try { (c with { ReceiveMode = "nope" }).Validate(); } catch (ArgumentException) { badMode = true; }
+            try { (c with { ReceivePin = "12 34" }).Validate(); } catch (ArgumentException) { badPin = true; }
+            Check(badMode && badPin, "config validates receive mode and PIN");
+
+            // Multi-file batch upload (3 files of different types in one LocalSend v2 session).
+            lsCfg = lsCfg with { ReceiveMode = "auto", ReceivePin = "" };
+            var batchDir = Directory.CreateDirectory(Path.Combine(root, "batch")).FullName;
+            var fA = Path.Combine(batchDir, "photo.jpg"); File.WriteAllBytes(fA, [0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3]);
+            var fB = Path.Combine(batchDir, "doc.txt"); File.WriteAllText(fB, "hello batch");
+            var fC = Path.Combine(batchDir, "clip.mp4"); File.Copy(input, fC);
+            var batchItems = new[] { fA, fB, fC }.Select(p => new SendFileItem(p, Path.GetFileName(p), new FileInfo(p).Length)).ToArray();
+            int beforeBatch = receivedFiles.Count;
+            int maxIndexSeen = 0;
+            await senderClient.UploadBatch(peer, batchItems, "", (idx, total, _, _, _) => { if (total == 3 && idx > maxIndexSeen) maxIndexSeen = idx; }, default);
+            Check(receivedFiles.Count == beforeBatch + 3 && maxIndexSeen == 3
+                && File.ReadAllText(Path.Combine(recvInbox, "doc.txt")) == "hello batch"
+                && File.ReadAllBytes(Path.Combine(recvInbox, "photo.jpg")).SequenceEqual(File.ReadAllBytes(fA)), "LocalSendClient multi-file batch upload");
+
+            // Empty prepare-upload returns 204.
+            var emptyPrep = await http.PostAsJsonAsync("prepare-upload", new { info = new { alias = "Pretty Lemon" }, files = new { } });
+            Check(emptyPrep.StatusCode == HttpStatusCode.NoContent, "LocalSendServer empty prepare-upload 204");
+
+            // Path traversal rejected.
+            var badPrep = await http.PostAsJsonAsync("prepare-upload", new
+            {
+                info = new { alias = "Pretty Lemon" },
+                files = new { f1 = new { id = "f1", fileName = "../evil.txt", size = 3, fileType = "text/plain" } }
+            });
+            Check(badPrep.StatusCode == HttpStatusCode.BadRequest, "LocalSendServer reject path traversal");
+
+            // Prepare + bad token rejected + cancel invalidates session.
+            var prepRes = await http.PostAsJsonAsync("prepare-upload", new
+            {
+                info = new { alias = "Pretty Lemon" },
+                files = new { f1 = new { id = "f1", fileName = "note.txt", size = 5, fileType = "text/plain" } }
+            });
+            prepRes.EnsureSuccessStatusCode();
+            var prepJson = await prepRes.Content.ReadFromJsonAsync<JsonElement>();
+            string sid = prepJson.GetProperty("sessionId").GetString()!;
+            string tok = prepJson.GetProperty("files").GetProperty("f1").GetString()!;
+            var badTok = await http.PostAsync($"upload?sessionId={sid}&fileId=f1&token=WRONG", new ByteArrayContent([1, 2, 3, 4, 5]));
+            Check(badTok.StatusCode == HttpStatusCode.Forbidden, "LocalSendServer reject bad token");
+            (await http.PostAsync($"cancel?sessionId={sid}", null)).EnsureSuccessStatusCode();
+            var afterCancel = await http.PostAsync($"upload?sessionId={sid}&fileId=f1&token={tok}", new ByteArrayContent([1, 2, 3, 4, 5]));
+            Check(afterCancel.StatusCode == HttpStatusCode.Forbidden, "LocalSendServer cancel invalidates session");
+        }
+        finally { await lsServer.StopAsync(); }
+        Check(!lsServer.Running, "LocalSendServer stopped cleanly");
+
+        // InboxStore metadata, filtering, traversal protection, and deletion.
+        var metaRoot = Path.Combine(root, "meta");
+        var thumbs = Path.Combine(metaRoot, "Previews");
+        File.WriteAllBytes(Path.Combine(recvInbox, "partial.part"), [1, 2, 3]);
+        await using (var store = new InboxStore(metaRoot, thumbs))
+        {
+            store.Record("IMG_0001.MOV", "Pretty Lemon", "LocalSend");
+            store.Trust(new TrustedPeer("Pretty Lemon", "192.168.1.25", 53317, "fp-abc", "https", DateTimeOffset.UtcNow));
+            var items = store.Scan(recvInbox);
+            Check(items.Length == 5 && items.All(x => !x.Name.EndsWith(".part")), "InboxStore ignores .part");
+            var first = items.Single(x => x.Name == "IMG_0001.MOV");
+            Check(first.Sender == "Pretty Lemon" && first.Via == "LocalSend" && first.Kind == "video" && first.CanConvert, "InboxStore metadata and video kind");
+            Check(InboxStore.Resolve(recvInbox, "../outside.txt") == null && InboxStore.Resolve(recvInbox, "IMG_0001.MOV") != null, "InboxStore path safety");
+        }
+        await using (var store2 = new InboxStore(metaRoot, thumbs))
+        {
+            var items = store2.Scan(recvInbox);
+            Check(items.Single(x => x.Name == "IMG_0001.MOV").Sender == "Pretty Lemon", "InboxStore metadata persisted");
+            Check(store2.Trusted.Single().Fingerprint == "fp-abc", "InboxStore trusted peer persisted");
+            Check(store2.Untrust("fp-abc") && store2.Trusted.Length == 0, "InboxStore untrust peer");
+            Check(store2.Delete(recvInbox, "IMG_0001.MOV") && !File.Exists(Path.Combine(recvInbox, "IMG_0001.MOV")), "InboxStore delete file");
+            Check(store2.Scan(recvInbox).Length == 4, "InboxStore scan after delete");
+        }
+
+        // SendTo named pipe forwarding test.
+        string testPipe = "iSyncDrop_TestPipe_" + Guid.NewGuid().ToString("N");
+        var forwarded = new TaskCompletionSource<string[]>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var pipeCts = new CancellationTokenSource();
+        var pipeTask = SendToHelper.ListenAsync(files => forwarded.TrySetResult(files), pipeCts.Token, testPipe);
+        await Task.Delay(80);
+        Check(SendToHelper.TryForwardToRunningInstance(["C:\\a.mp4", "C:\\b.jpg"], testPipe), "SendToHelper forwards files over pipe");
+        var gotFiles = await forwarded.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        Check(gotFiles.SequenceEqual(["C:\\a.mp4", "C:\\b.jpg"]), "SendToHelper received exact file list");
+        pipeCts.Cancel();
+        try { await pipeTask; } catch (OperationCanceledException) { }
+
+        // ImageCompat: FFmpeg non-standard 1x2/1x2/1x2 JPEG normalized to standard 4:2:0; standard JPEG untouched.
+        var badJpg = Path.Combine(root, "lavc_bad.jpg");
+        Tool("ffmpeg", $"-v error -y -f lavfi -i testsrc2=size=64x64:rate=1 -frames:v 1 -pix_fmt yuvj444p -q:v 2 \"{badJpg}\"");
+        var fixedJpg = ImageCompat.NormalizeForIosIfNeeded(badJpg);
+        if (ImageCompat.NeedsIosJpegFix(badJpg))
+        {
+            Check(fixedJpg != null && File.Exists(fixedJpg) && !ImageCompat.NeedsIosJpegFix(fixedJpg), "ImageCompat normalizes non-standard FFmpeg JPEG");
+            Check(ImageCompat.NormalizeForIosIfNeeded(fixedJpg!) == null, "ImageCompat leaves standard JPEG untouched");
+            File.Delete(fixedJpg!);
+        }
+        else
+        {
+            Check(fixedJpg == null, "ImageCompat leaves standard JPEG untouched");
+        }
     }
 
     static async Task TransferTest(AppConfig c,string input)
