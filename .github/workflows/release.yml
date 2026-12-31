@@ -1,0 +1,60 @@
+name: Release
+
+# Push một tag dạng v* (ví dụ: v2.3.0) là workflow này tự build EXE
+# single-file, tạo SHA256SUMS.txt và mở GitHub Release để mọi người tải.
+# EXE hiện phát hành unsigned — checksum giúp đối chiếu toàn vẹn file tải.
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Publish single-file EXE
+        run: >
+          dotnet publish iSyncDrop.csproj -c Release -r win-x64
+          --self-contained true -p:PublishSingleFile=true
+          -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:EnableCompressionInSingleFile=true
+          -p:DebugType=None -p:DebugSymbols=false
+          -o dist/release
+
+      - name: Zip download package
+        shell: pwsh
+        run: |
+          $version = "${{ github.ref_name }}"
+          Compress-Archive -Path dist/release/iSyncDrop.exe `
+            -DestinationPath "dist/iSyncDrop-$version-win-x64.zip" -Force
+
+      - name: SHA256 checksums
+        shell: pwsh
+        run: |
+          $version = "${{ github.ref_name }}"
+          $files = @("dist/release/iSyncDrop.exe", "dist/iSyncDrop-$version-win-x64.zip")
+          $lines = foreach ($f in $files) {
+            $hash = (Get-FileHash $f -Algorithm SHA256).Hash.ToLower()
+            "$hash  $(Split-Path $f -Leaf)"
+          }
+          $lines | Set-Content -Encoding ascii "dist/SHA256SUMS.txt"
+          Get-Content "dist/SHA256SUMS.txt"
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            dist/release/iSyncDrop.exe
+            dist/iSyncDrop-${{ github.ref_name }}-win-x64.zip
+            dist/SHA256SUMS.txt

@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build-and-test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Restore
+        run: dotnet restore iSyncDrop.csproj
+
+      - name: Check vulnerable NuGet packages
+        run: dotnet list iSyncDrop.csproj package --vulnerable --include-transitive
+
+      - name: Build (Release)
+        run: dotnet build iSyncDrop.csproj -c Release --no-restore
+
+      - name: Smoke tests (non-UI)
+        run: dotnet run -c Release --project Tests/Smoke.csproj
+
+      - name: Publish single-file (verify packaging)
+        run: >
+          dotnet publish iSyncDrop.csproj -c Release -r win-x64
+          --self-contained true -p:PublishSingleFile=true
+          -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:EnableCompressionInSingleFile=true
+          -p:DebugType=None -p:DebugSymbols=false
+          -o dist/_single
+
+      - name: Upload single-file artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: iSyncDrop-single-${{ github.sha }}
+          path: dist/_single/iSyncDrop.exe
+          retention-days: 14
